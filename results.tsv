@@ -32,3 +32,4 @@ timestamp	branch	commit	benchmark	metric_before	metric_after	alloc_before_mb	all
 2026-12-28	opt/sam-cigar-zero-list	a9d99f9	samParseLongReads	10.63MB	8.37MB	10.63	8.37	KEPT	Skip ArrayList<CigarOperator> wrappers when no adjacent duplicate ops (-36.9% total alloc, 1.52x faster vs baseline)
 2026-12-28	opt/http-mappings-skip-loopback	ee67f27	HttpMappings.mapURL	-	-	-	-	KEPT	Skip remote URL migration table fetch for 127.0.0.1/localhost URLs (was 6.4% CPU in JFR)
 2026-12-28	opt/gff-int-parse-coords	1711a6d	parseDenseGtf	383.49ms	135.84ms	141.86	139.92	KEPT	Integer.parseInt fast path with Double fallback for GFF coords (-2.04MB/op standalone)
+2026-12-28	opt/sam-presize-gaps	9328bbb	samParseLongReads	6.50ms	6.22ms	8.37	8.15	KEPT	Pre-size gaps ArrayList(nRealGaps) in SAMAlignment (-232KB/op, -38.6% total alloc, 1.59x faster)
