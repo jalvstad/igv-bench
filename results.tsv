@@ -33,3 +33,4 @@ timestamp	branch	commit	benchmark	metric_before	metric_after	alloc_before_mb	all
 2026-12-28	opt/http-mappings-skip-loopback	ee67f27	HttpMappings.mapURL	-	-	-	-	KEPT	Skip remote URL migration table fetch for 127.0.0.1/localhost URLs (was 6.4% CPU in JFR)
 2026-12-28	opt/gff-int-parse-coords	1711a6d	parseDenseGtf	383.49ms	135.84ms	141.86	139.92	KEPT	Integer.parseInt fast path with Double fallback for GFF coords (-2.04MB/op standalone)
 2026-12-28	opt/sam-presize-gaps	9328bbb	samParseLongReads	6.50ms	6.22ms	8.37	8.15	KEPT	Pre-size gaps ArrayList(nRealGaps) in SAMAlignment (-232KB/op, -38.6% total alloc, 1.59x faster)
+2026-12-28	opt/genome-alias-single-lookup	-	samParseLongReads	9.88ms	9.68ms	13.27	13.27	REVERTED_NO_GAIN	Single ConcurrentHashMap.get() within noise of base on samParseLongReads
