@@ -189,4 +189,39 @@ public class IgvBenchmarks {
     public void baseModParsing(Blackhole bh) {
         bh.consume(scenarios.baseModParsing());
     }
+
+    @Benchmark
+    public void parseVcf(Blackhole bh) {
+        bh.consume(scenarios.parseVcf());
+    }
+
+    @Benchmark
+    public void parseWig(Blackhole bh) {
+        bh.consume(scenarios.parseWig());
+    }
+
+    @Benchmark
+    public void parseNarrowPeak(Blackhole bh) {
+        bh.consume(scenarios.parseNarrowPeak());
+    }
+
+    @Benchmark
+    public void parseRefFlat(Blackhole bh) {
+        bh.consume(scenarios.parseRefFlat());
+    }
+
+    @Benchmark
+    public void readTdfTiles(Blackhole bh) throws IOException {
+        bh.consume(scenarios.readTdfTiles());
+    }
+
+    @Benchmark
+    public void dataTrackInViewRange(Blackhole bh) {
+        bh.consume(scenarios.dataTrackInViewRange());
+    }
+
+    @Benchmark
+    public void colorStopScaleLookup(Blackhole bh) {
+        bh.consume(scenarios.colorStopScaleLookup());
+    }
 }

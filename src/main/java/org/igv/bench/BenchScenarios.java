@@ -61,6 +61,16 @@ import org.igv.util.CompressionUtils;
 import org.igv.util.HttpUtils;
 import org.igv.util.ResourceLocator;
 import htsjdk.tribble.Feature;
+import htsjdk.variant.variantcontext.VariantContext;
+import htsjdk.variant.vcf.VCFCodec;
+import org.igv.data.WiggleDataset;
+import org.igv.data.WiggleParser;
+import org.igv.feature.tribble.EncodePeakCodec;
+import org.igv.feature.tribble.UCSCGeneTableCodec;
+import org.igv.renderer.ColorStopScale;
+import org.igv.tdf.TdfTileBenchHelper;
+import org.igv.track.Range;
+import org.igv.variant.vcf.VCFVariant;
 
 import java.awt.Color;
 import java.awt.Graphics2D;
@@ -150,6 +160,20 @@ public final class BenchScenarios {
     public final byte[][] baseModSeqs;
     public final String[] baseModMmTags;
     public final byte[][] baseModMlArrays;
+
+    // Extended scenarios (v5)
+    public final List<String> vcfHeaderLines;
+    public final List<String> vcfDataLines;
+    public final ResourceLocator wigLocator;
+    public final List<String> narrowPeakLines;
+    public final List<String> refFlatLines;
+    public final byte[] tdfFixedBytes;
+    public final byte[] tdfVaryBytes;
+    public final byte[] tdfBedBytes;
+    public final DataTrack inViewTrack;
+    public final ReferenceFrame[] inViewFrames;
+    public final ColorStopScale colorStopScale;
+    public final double[] colorStopValues;
 
     private HttpServer localServer;
     private java.util.concurrent.ExecutorService localServerExecutor;
@@ -498,6 +522,157 @@ public final class BenchScenarios {
                 ml[m] = mlList.get(m);
             }
             this.baseModMlArrays[i] = ml;
+        }
+
+        // ---- Extended v5 fixtures (independent deterministic seeds) ----
+        // 18. Synthetic VCF 4.2 lines (2,000 variants, 4 samples, single & multi-allelic AF/AC/AN)
+        this.vcfHeaderLines = List.of(
+                "##fileformat=VCFv4.2",
+                "##contig=<ID=chr1,length=200000>",
+                "##INFO=<ID=AF,Number=A,Type=Float,Description=\"Allele Frequency\">",
+                "##INFO=<ID=AC,Number=A,Type=Integer,Description=\"Allele Count\">",
+                "##INFO=<ID=AN,Number=1,Type=Integer,Description=\"Total Alleles\">",
+                "##FORMAT=<ID=GT,Number=1,Type=String,Description=\"Genotype\">",
+                "##FORMAT=<ID=DP,Number=1,Type=Integer,Description=\"Depth\">",
+                "#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\tS1\tS2\tS3\tS4"
+        );
+        SplittableRandom vcfRng = new SplittableRandom(SyntheticDataGenerator.SEED + 1000);
+        this.vcfDataLines = new ArrayList<>(2_000);
+        String[] bases = {"A", "C", "G", "T"};
+        String[] gts = {"0/0", "0/1", "1/1", "0/1"};
+        for (int i = 0; i < 2_000; i++) {
+            int pos = 1_000 + i * 80;
+            int refIdx = vcfRng.nextInt(4);
+            int alt1Idx = (refIdx + 1 + vcfRng.nextInt(3)) & 3;
+            int alt2Idx = (alt1Idx + 1) & 3;
+            if (alt2Idx == refIdx) {
+                alt2Idx = (alt2Idx + 1) & 3;
+            }
+            String ref = bases[refIdx];
+            String alt1 = bases[alt1Idx];
+            boolean multi = (i % 4 == 0);
+            String alt = multi ? (alt1 + "," + bases[alt2Idx]) : alt1;
+            String info = multi
+                    ? String.format(java.util.Locale.ROOT, "AF=%.3f,%.3f;AC=%d,%d;AN=8",
+                            0.1 + (i % 5) * 0.05, 0.05 + (i % 3) * 0.04, 1 + (i % 3), 1 + (i % 2))
+                    : String.format(java.util.Locale.ROOT, "AF=%.3f;AC=%d;AN=8",
+                            0.125 + (i % 6) * 0.1, 1 + (i % 6));
+            String g1 = gts[vcfRng.nextInt(4)];
+            String g2 = gts[vcfRng.nextInt(4)];
+            String g3 = gts[vcfRng.nextInt(4)];
+            String g4 = gts[vcfRng.nextInt(4)];
+            this.vcfDataLines.add("chr1\t" + pos + "\trs" + i + "\t" + ref + "\t" + alt
+                    + "\t60\tPASS\t" + info + "\tGT:DP\t"
+                    + g1 + ":25\t" + g2 + ":30\t" + g3 + ":18\t" + g4 + ":22");
+        }
+
+        // 19. Deterministic local bedGraph file (10,000 lines) for WiggleParser
+        Path wigPath = SyntheticDataGenerator.DATA_DIR.resolve("synth_v5.bedGraph");
+        if (!Files.exists(wigPath)) {
+            Files.createDirectories(wigPath.getParent());
+            SplittableRandom wigRng = new SplittableRandom(SyntheticDataGenerator.SEED + 1100);
+            StringBuilder wb = new StringBuilder(10_000 * 32);
+            wb.append("track type=bedGraph name=\"bench_wig\"\n");
+            for (int i = 0; i < 10_000; i++) {
+                int s = i * 20;
+                int e = s + 20;
+                wb.append("chr1\t").append(s).append('\t').append(e).append('\t')
+                        .append(String.format(java.util.Locale.ROOT, "%.3f", wigRng.nextDouble() * 50.0))
+                        .append('\n');
+            }
+            Files.writeString(wigPath, wb.toString(), StandardCharsets.UTF_8);
+        }
+        this.wigLocator = new ResourceLocator(wigPath.toAbsolutePath().toString());
+
+        // 20. Synthetic ENCODE narrowPeak lines (10,000 rows)
+        SplittableRandom npRng = new SplittableRandom(SyntheticDataGenerator.SEED + 1200);
+        this.narrowPeakLines = new ArrayList<>(10_000);
+        for (int i = 0; i < 10_000; i++) {
+            int s = 1_000 + npRng.nextInt(180_000);
+            int e = s + 200 + npRng.nextInt(800);
+            this.narrowPeakLines.add("chr1\t" + s + "\t" + e + "\tpeak_" + i
+                    + "\t" + (100 + (i % 900)) + "\t.\t"
+                    + (5 + (i % 25)) + ".25\t" + (2 + (i % 12)) + ".5\t"
+                    + (1 + (i % 10)) + ".1\t" + ((e - s) / 2));
+        }
+
+        // 21. Synthetic 11-column refFlat lines (5,000 transcripts, 4-8 exons each)
+        SplittableRandom rfRng = new SplittableRandom(SyntheticDataGenerator.SEED + 1300);
+        this.refFlatLines = new ArrayList<>(5_000);
+        for (int i = 0; i < 5_000; i++) {
+            int txStart = 1_000 + rfRng.nextInt(170_000);
+            int exons = 4 + rfRng.nextInt(5);
+            int cursor = txStart;
+            StringBuilder es = new StringBuilder();
+            StringBuilder ee = new StringBuilder();
+            for (int b = 0; b < exons; b++) {
+                int len = 100 + rfRng.nextInt(200);
+                es.append(cursor).append(',');
+                ee.append(cursor + len).append(',');
+                cursor += len + 150 + rfRng.nextInt(300);
+            }
+            int txEnd = cursor;
+            char strand = (i & 1) == 0 ? '+' : '-';
+            this.refFlatLines.add("GENE_" + i + "\tNM_" + i + "\tchr1\t" + strand
+                    + "\t" + txStart + "\t" + txEnd + "\t" + (txStart + 20) + "\t" + (txEnd - 20)
+                    + "\t" + exons + "\t" + es + "\t" + ee);
+        }
+
+        // 22. In-memory binary TDF tiles (1,000 points x 4 samples each)
+        SplittableRandom tdfRng = new SplittableRandom(SyntheticDataGenerator.SEED + 1400);
+        int tdfPoints = 1_000;
+        int tdfSamples = 4;
+        float[][] tdfData = new float[tdfSamples][tdfPoints];
+        int[] tdfStarts = new int[tdfPoints];
+        int[] tdfEnds = new int[tdfPoints];
+        String[] tdfNames = new String[tdfPoints];
+        for (int p = 0; p < tdfPoints; p++) {
+            tdfStarts[p] = 1_000 + p * 25;
+            tdfEnds[p] = tdfStarts[p] + 20;
+            tdfNames[p] = "R_" + p;
+            for (int s = 0; s < tdfSamples; s++) {
+                tdfData[s][p] = (float) (tdfRng.nextDouble() * 100.0);
+            }
+        }
+        this.tdfFixedBytes = TdfTileBenchHelper.encodeFixedTile(1_000, 1_000, 20.0, tdfData);
+        this.tdfVaryBytes = TdfTileBenchHelper.encodeVaryTile(1_000, 20.0, tdfStarts, tdfData);
+        this.tdfBedBytes = TdfTileBenchHelper.encodeBedTile(1_000, tdfStarts, tdfEnds, tdfData, tdfNames);
+
+        // 23. DataTrack.getInViewRange (20,000 scores, 500 viewport windows)
+        SplittableRandom ivRng = new SplittableRandom(SyntheticDataGenerator.SEED + 1500);
+        List<LocusScore> ivScores = new ArrayList<>(20_000);
+        for (int i = 0; i < 20_000; i++) {
+            int s = i * 10;
+            ivScores.add(new BasicScore(s, s + 10, (float) (ivRng.nextDouble() * 200.0 - 100.0)));
+        }
+        this.inViewTrack = new DataTrack(null, "bench_inview") {
+            @Override
+            public LoadedDataInterval<List<LocusScore>> getSummaryScores(String chr, int startLocation, int endLocation, int zoom) {
+                return new LoadedDataInterval<>(chr, 0, 200_000, zoom, ivScores);
+            }
+        };
+        this.inViewFrames = new ReferenceFrame[500];
+        for (int i = 0; i < inViewFrames.length; i++) {
+            int s = ivRng.nextInt(180_000);
+            ReferenceFrame f = new ReferenceFrame("iv_" + i);
+            f.setBounds(0, IMG_WIDTH);
+            f.jumpTo(SyntheticDataGenerator.CHR, s, s + 10_000);
+            this.inViewFrames[i] = f;
+        }
+
+        // 24. ColorStopScale lookup (6-stop log scale, 100k deterministic values)
+        this.colorStopScale = new ColorStopScale(List.of(
+                new ColorStopScale.Stop(0.0001, Color.BLUE),
+                new ColorStopScale.Stop(0.001, Color.CYAN),
+                new ColorStopScale.Stop(0.01, Color.GREEN),
+                new ColorStopScale.Stop(0.05, Color.YELLOW),
+                new ColorStopScale.Stop(0.2, Color.ORANGE),
+                new ColorStopScale.Stop(1.0, Color.RED)
+        ));
+        SplittableRandom csRng = new SplittableRandom(SyntheticDataGenerator.SEED + 1600);
+        this.colorStopValues = new double[100_000];
+        for (int i = 0; i < colorStopValues.length; i++) {
+            this.colorStopValues[i] = Math.pow(10.0, -5.0 + csRng.nextDouble() * 5.2);
         }
     }
 
@@ -891,6 +1066,108 @@ public final class BenchScenarios {
             }
         }
         return totalSets * 1_000_003L + totalPositions;
+    }
+
+    // ---- Extended v5 Scenarios ----
+
+    public long parseVcf() {
+        VCFCodec codec = new VCFCodec();
+        codec.readActualHeader(new htsjdk.tribble.readers.LineIterator() {
+            int idx = 0;
+            @Override
+            public String peek() {
+                return idx < vcfHeaderLines.size() ? vcfHeaderLines.get(idx) : null;
+            }
+            @Override
+            public boolean hasNext() {
+                return idx < vcfHeaderLines.size();
+            }
+            @Override
+            public String next() {
+                return vcfHeaderLines.get(idx++);
+            }
+        });
+        long count = 0;
+        long totalAC = 0;
+        double sumAF = 0.0;
+        for (String line : vcfDataLines) {
+            VariantContext vc = codec.decode(line);
+            if (vc != null) {
+                VCFVariant v = new VCFVariant(vc, SyntheticDataGenerator.CHR);
+                count++;
+                totalAC += v.getTotalAlleleCount();
+                double af = v.getAlternateAlleleFrequency();
+                if (!Double.isNaN(af)) {
+                    sumAF += af;
+                }
+            }
+        }
+        return count * 1_000_003L + totalAC * 31L + Math.round(sumAF * 1000.0);
+    }
+
+    public long parseWig() {
+        WiggleParser parser = new WiggleParser(wigLocator, genome);
+        WiggleDataset ds = parser.parse();
+        String[] tracks = ds.getSampleNames();
+        long sum = tracks.length;
+        for (String t : tracks) {
+            float[] vals = ds.getData(t, SyntheticDataGenerator.CHR);
+            if (vals != null) {
+                sum += vals.length;
+            }
+        }
+        return sum;
+    }
+
+    public List<Feature> parseNarrowPeak() {
+        EncodePeakCodec codec = new EncodePeakCodec(genome);
+        List<Feature> out = new ArrayList<>(narrowPeakLines.size());
+        for (String line : narrowPeakLines) {
+            Feature f = codec.decode(line);
+            if (f != null) {
+                out.add(f);
+            }
+        }
+        return out;
+    }
+
+    public List<Feature> parseRefFlat() {
+        UCSCGeneTableCodec codec = new UCSCGeneTableCodec(UCSCGeneTableCodec.Type.REFFLAT, genome);
+        List<Feature> out = new ArrayList<>(refFlatLines.size());
+        for (String line : refFlatLines) {
+            Feature f = codec.decode(line);
+            if (f != null) {
+                out.add(f);
+            }
+        }
+        return out;
+    }
+
+    public long readTdfTiles() throws IOException {
+        float sum = 0.0f;
+        for (int i = 0; i < 20; i++) {
+            sum += TdfTileBenchHelper.parseAllTiles(tdfFixedBytes, tdfVaryBytes, tdfBedBytes, 4);
+        }
+        return Math.round(sum * 10.0);
+    }
+
+    public long dataTrackInViewRange() {
+        double sum = 0.0;
+        for (ReferenceFrame f : inViewFrames) {
+            Range r = inViewTrack.getInViewRange(f);
+            if (r != null) {
+                sum += r.min + r.max;
+            }
+        }
+        return Math.round(sum * 10.0);
+    }
+
+    public long colorStopScaleLookup() {
+        long rgbXor = 0;
+        for (double v : colorStopValues) {
+            rgbXor ^= colorStopScale.getColor(v).getRGB();
+        }
+        return rgbXor;
     }
 
     // ---- Helpers ----

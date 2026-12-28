@@ -106,6 +106,13 @@ public final class GoldenVerifier {
         map.put("genome_alias_lookup", String.valueOf(s.genomeAliasLookup()));
         map.put("read_stats", String.valueOf(s.readStats()));
         map.put("base_mod_parsing", String.valueOf(s.baseModParsing()));
+        map.put("vcf_parse", String.valueOf(s.parseVcf()));
+        map.put("wig_parse", String.valueOf(s.parseWig()));
+        map.put("narrowpeak_parse", hashFeatures(s.parseNarrowPeak()));
+        map.put("refflat_parse", hashFeatures(s.parseRefFlat()));
+        map.put("tdf_tiles_read", String.valueOf(s.readTdfTiles()));
+        map.put("datatrack_inview_range", String.valueOf(s.dataTrackInViewRange()));
+        map.put("colorstop_scale_lookup", String.valueOf(s.colorStopScaleLookup()));
         return map;
     }
 

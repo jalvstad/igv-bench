@@ -58,5 +58,12 @@ public final class ProfileRunner {
         s.genomeAliasLookup();
         s.readStats();
         s.baseModParsing();
+        s.parseVcf();
+        s.parseWig();
+        s.parseNarrowPeak();
+        s.parseRefFlat();
+        s.readTdfTiles();
+        s.dataTrackInViewRange();
+        s.colorStopScaleLookup();
     }
 }
