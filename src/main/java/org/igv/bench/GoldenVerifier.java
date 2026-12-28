@@ -1,0 +1,175 @@
+package org.igv.bench;
+
+import htsjdk.tribble.Feature;
+import org.igv.alignment.Alignment;
+import org.igv.alignment.AlignmentBlock;
+import org.igv.alignment.DenseAlignmentCounts;
+import org.igv.alignment.PackedAlignments;
+import org.igv.alignment.Row;
+
+import java.awt.image.BufferedImage;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.nio.ByteBuffer;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.HexFormat;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Properties;
+
+/**
+ * Records or verifies SHA-256 golden checksums for rendered pixels and core data structures
+ * so performance optimizations cannot silently alter output correctness.
+ */
+public final class GoldenVerifier {
+
+    public static final Path GOLDEN_FILE = Path.of("golden", "baseline.properties");
+
+    public static void main(String[] args) throws Exception {
+        boolean record = args.length > 0 && "--record".equals(args[0]);
+        BenchScenarios scenarios = new BenchScenarios();
+        Map<String, String> actual = computeAllChecksums(scenarios);
+
+        if (record) {
+            Files.createDirectories(GOLDEN_FILE.getParent());
+            Properties props = new Properties();
+            props.putAll(actual);
+            try (OutputStream out = Files.newOutputStream(GOLDEN_FILE)) {
+                props.store(out, "Golden checksums recorded from base branch (seed=" + SyntheticDataGenerator.SEED + ")");
+            }
+            System.out.println("Recorded golden checksums to " + GOLDEN_FILE);
+            actual.forEach((k, v) -> System.out.println("  " + k + " = " + v));
+            return;
+        }
+
+        if (!Files.exists(GOLDEN_FILE)) {
+            System.err.println("ERROR: Golden file not found: " + GOLDEN_FILE + ". Run --record first.");
+            System.exit(2);
+        }
+
+        Properties expected = new Properties();
+        try (InputStream in = Files.newInputStream(GOLDEN_FILE)) {
+            expected.load(in);
+        }
+
+        int failures = 0;
+        for (Map.Entry<String, String> entry : actual.entrySet()) {
+            String key = entry.getKey();
+            String exp = expected.getProperty(key);
+            String act = entry.getValue();
+            if (!act.equals(exp)) {
+                System.err.println("MISMATCH [" + key + "]: expected=" + exp + " actual=" + act);
+                failures++;
+            } else {
+                System.out.println("OK [" + key + "] = " + act.substring(0, 16) + "...");
+            }
+        }
+        if (failures > 0) {
+            System.err.println("GOLDEN VERIFICATION FAILED (" + failures + " mismatches)");
+            System.exit(1);
+        }
+        System.out.println("GOLDEN VERIFICATION PASSED (" + actual.size() + " checks)");
+    }
+
+    private static Map<String, String> computeAllChecksums(BenchScenarios s) throws Exception {
+        Map<String, String> map = new LinkedHashMap<>();
+        map.put("sam_parse_long", hashAlignments(s.parseLongReadAlignments()));
+        map.put("pack_short", hashPacked(s.packShortAlignments()));
+        map.put("coverage_short", hashCounts(s.countShortCoverage(), 20_000, 70_000));
+        map.put("render_short_zoomed_pixels", hashImage(s.renderShortReadsZoomed()));
+        map.put("render_long_zoomed_pixels", hashImage(s.renderLongReadsZoomed()));
+        map.put("gff_parse", hashFeatures(s.parseDenseGtf()));
+        return map;
+    }
+
+    private static String hashImage(BufferedImage img) throws NoSuchAlgorithmException {
+        int w = img.getWidth();
+        int h = img.getHeight();
+        int[] pixels = img.getRGB(0, 0, w, h, null, 0, w);
+        MessageDigest md = MessageDigest.getInstance("SHA-256");
+        ByteBuffer buf = ByteBuffer.allocate(4 * w);
+        for (int y = 0; y < h; y++) {
+            buf.clear();
+            for (int x = 0; x < w; x++) {
+                buf.putInt(pixels[y * w + x]);
+            }
+            md.update(buf.array());
+        }
+        return HexFormat.of().formatHex(md.digest());
+    }
+
+    private static String hashAlignments(List<Alignment> alignments) throws NoSuchAlgorithmException {
+        MessageDigest md = MessageDigest.getInstance("SHA-256");
+        ByteBuffer buf = ByteBuffer.allocate(16);
+        for (Alignment al : alignments) {
+            AlignmentBlock[] blocks = al.getAlignmentBlocks();
+            buf.clear();
+            buf.putInt(al.getAlignmentStart());
+            buf.putInt(al.getAlignmentEnd());
+            buf.putInt(blocks == null ? 0 : blocks.length);
+            buf.putInt(al.getMappingQuality());
+            md.update(buf.array());
+            if (blocks != null) {
+                for (AlignmentBlock b : blocks) {
+                    buf.clear();
+                    buf.putInt(b.getStart());
+                    buf.putInt(b.getEnd());
+                    buf.putInt(b.getLength());
+                    buf.putInt(b.isSoftClip() ? 1 : 0);
+                    md.update(buf.array());
+                }
+            }
+        }
+        return HexFormat.of().formatHex(md.digest());
+    }
+
+    private static String hashPacked(PackedAlignments packed) throws NoSuchAlgorithmException {
+        MessageDigest md = MessageDigest.getInstance("SHA-256");
+        ByteBuffer buf = ByteBuffer.allocate(12);
+        for (List<Row> rows : packed.values()) {
+            for (int r = 0; r < rows.size(); r++) {
+                Row row = rows.get(r);
+                for (Alignment al : row.getAlignments()) {
+                    buf.clear();
+                    buf.putInt(r);
+                    buf.putInt(al.getAlignmentStart());
+                    buf.putInt(al.getAlignmentEnd());
+                    md.update(buf.array());
+                }
+            }
+        }
+        return HexFormat.of().formatHex(md.digest());
+    }
+
+    private static String hashCounts(DenseAlignmentCounts counts, int start, int end) throws NoSuchAlgorithmException {
+        MessageDigest md = MessageDigest.getInstance("SHA-256");
+        byte[] bases = {'A', 'C', 'G', 'T', 'N'};
+        ByteBuffer buf = ByteBuffer.allocate(24);
+        for (int pos = start; pos < end; pos++) {
+            buf.clear();
+            buf.putInt(counts.getTotalCount(pos));
+            for (byte b : bases) {
+                buf.putInt(counts.getCount(pos, b));
+            }
+            md.update(buf.array());
+        }
+        return HexFormat.of().formatHex(md.digest());
+    }
+
+    private static String hashFeatures(List<Feature> features) throws NoSuchAlgorithmException {
+        MessageDigest md = MessageDigest.getInstance("SHA-256");
+        ByteBuffer buf = ByteBuffer.allocate(8);
+        for (Feature f : features) {
+            buf.clear();
+            buf.putInt(f.getStart());
+            buf.putInt(f.getEnd());
+            md.update(buf.array());
+        }
+        return HexFormat.of().formatHex(md.digest());
+    }
+}

@@ -1,0 +1,74 @@
+package org.igv.bench;
+
+import org.openjdk.jmh.annotations.Benchmark;
+import org.openjdk.jmh.annotations.BenchmarkMode;
+import org.openjdk.jmh.annotations.Level;
+import org.openjdk.jmh.annotations.Mode;
+import org.openjdk.jmh.annotations.OutputTimeUnit;
+import org.openjdk.jmh.annotations.Scope;
+import org.openjdk.jmh.annotations.Setup;
+import org.openjdk.jmh.annotations.State;
+import org.openjdk.jmh.annotations.TearDown;
+import org.openjdk.jmh.infra.Blackhole;
+
+import java.awt.image.BufferedImage;
+import java.io.IOException;
+import java.util.concurrent.TimeUnit;
+
+@BenchmarkMode(Mode.AverageTime)
+@OutputTimeUnit(TimeUnit.MILLISECONDS)
+@State(Scope.Benchmark)
+public class IgvBenchmarks {
+
+    private BenchScenarios scenarios;
+
+    @Setup(Level.Trial)
+    public void setup() throws IOException {
+        scenarios = new BenchScenarios();
+        scenarios.startLocalHttpServer();
+    }
+
+    @TearDown(Level.Trial)
+    public void tearDown() {
+        if (scenarios != null) {
+            scenarios.stopLocalHttpServer();
+        }
+    }
+
+    @Benchmark
+    public void samParseLongReads(Blackhole bh) {
+        bh.consume(scenarios.parseLongReadAlignments());
+    }
+
+    @Benchmark
+    public void packShortAlignments(Blackhole bh) {
+        bh.consume(scenarios.packShortAlignments());
+    }
+
+    @Benchmark
+    public void countShortCoverage(Blackhole bh) {
+        bh.consume(scenarios.countShortCoverage());
+    }
+
+    @Benchmark
+    public void renderShortReadsZoomed(Blackhole bh) {
+        BufferedImage img = scenarios.renderShortReadsZoomed();
+        bh.consume(img.getRGB(600, 100));
+    }
+
+    @Benchmark
+    public void renderLongReadsZoomed(Blackhole bh) {
+        BufferedImage img = scenarios.renderLongReadsZoomed();
+        bh.consume(img.getRGB(600, 100));
+    }
+
+    @Benchmark
+    public void parseDenseGtf(Blackhole bh) {
+        bh.consume(scenarios.parseDenseGtf());
+    }
+
+    @Benchmark
+    public void httpHeaderLookups(Blackhole bh) throws IOException {
+        bh.consume(scenarios.httpHeaderLookups(50));
+    }
+}

@@ -4,6 +4,12 @@ plugins {
 
 repositories {
     mavenCentral()
+    ivy {
+        url = uri("https://github.com/")
+        patternLayout { artifact '[organisation]/[module]/releases/download/v[revision]/[module]-[revision].jar' }
+        metadataSources { artifact() }
+        content { includeGroup 'igvteam' }
+    }
 }
 
 java {
@@ -16,6 +22,56 @@ def jmhVersion = '1.37'
 
 dependencies {
     implementation 'org.igv:igv'
+    implementation 'com.github.samtools:htsjdk:6.0.0'
     implementation "org.openjdk.jmh:jmh-core:${jmhVersion}"
     annotationProcessor "org.openjdk.jmh:jmh-generator-annprocess:${jmhVersion}"
+}
+
+tasks.register('generateData', JavaExec) {
+    group = 'benchmark'
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = 'org.igv.bench.SyntheticDataGenerator'
+    jvmArgs '-Djava.awt.headless=true', '-Xmx2g'
+}
+
+tasks.register('verifyGolden', JavaExec) {
+    group = 'benchmark'
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = 'org.igv.bench.GoldenVerifier'
+    jvmArgs '-Djava.awt.headless=true', '-Xmx2g'
+    if (project.hasProperty('recordGolden')) {
+        args '--record'
+    } else {
+        args '--verify'
+    }
+}
+
+tasks.register('profileJfr', JavaExec) {
+    group = 'benchmark'
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = 'org.igv.bench.ProfileRunner'
+    jvmArgs '-Djava.awt.headless=true', '-Xms2g', '-Xmx2g', '-XX:+UseG1GC',
+            "-XX:StartFlightRecording=filename=${layout.buildDirectory.file('profile.jfr').get().asFile.absolutePath},settings=profile,dumponexit=true"
+}
+
+tasks.register('jfrDigest', JavaExec) {
+    group = 'benchmark'
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = 'org.igv.bench.JfrDigest'
+    args layout.buildDirectory.file('profile.jfr').get().asFile.absolutePath
+}
+
+tasks.register('jmh', JavaExec) {
+    group = 'benchmark'
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = 'org.openjdk.jmh.Main'
+    jvmArgs '-Djava.awt.headless=true', '-Xms2g', '-Xmx2g', '-XX:+UseG1GC'
+    def mode = project.findProperty('jmhMode') ?: 'fast'
+    def filter = project.findProperty('jmhFilter') ?: '.*'
+    def outFile = layout.buildDirectory.file('jmh-result.json').get().asFile.absolutePath
+    if (mode == 'confirm') {
+        args filter, '-f', '5', '-wi', '3', '-w', '3s', '-i', '8', '-r', '5s', '-prof', 'gc', '-rf', 'json', '-rff', outFile
+    } else {
+        args filter, '-f', '2', '-wi', '2', '-w', '2s', '-i', '5', '-r', '3s', '-prof', 'gc', '-rf', 'json', '-rff', outFile
+    }
 }
