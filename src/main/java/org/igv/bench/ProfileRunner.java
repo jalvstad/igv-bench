@@ -51,5 +51,12 @@ public final class ProfileRunner {
         s.countLongCoverage();
         s.featureUtilsSearch();
         s.spliceJunctions();
+        s.renderFeatureDensity();
+        s.renderJunctions();
+        s.renderCytoband();
+        s.sparseCoverage();
+        s.genomeAliasLookup();
+        s.readStats();
+        s.baseModParsing();
     }
 }

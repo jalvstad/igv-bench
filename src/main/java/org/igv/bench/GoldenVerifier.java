@@ -99,6 +99,13 @@ public final class GoldenVerifier {
         map.put("coverage_long", hashCounts(s.countLongCoverage(), 20_000, 90_000));
         map.put("feature_utils_search", String.valueOf(s.featureUtilsSearch()));
         map.put("splice_junctions", hashJunctions(s.spliceJunctions()));
+        map.put("render_feature_density_pixels", hashImage(s.renderFeatureDensity()));
+        map.put("render_junctions_pixels", hashImage(s.renderJunctions()));
+        map.put("render_cytoband_pixels", hashImage(s.renderCytoband()));
+        map.put("sparse_coverage", String.valueOf(s.sparseCoverage()));
+        map.put("genome_alias_lookup", String.valueOf(s.genomeAliasLookup()));
+        map.put("read_stats", String.valueOf(s.readStats()));
+        map.put("base_mod_parsing", String.valueOf(s.baseModParsing()));
         return map;
     }
 

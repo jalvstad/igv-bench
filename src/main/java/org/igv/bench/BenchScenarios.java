@@ -16,18 +16,24 @@ import org.igv.alignment.AlignmentRenderer;
 import org.igv.alignment.AlignmentTrack;
 import org.igv.alignment.DenseAlignmentCounts;
 import org.igv.alignment.PackedAlignments;
+import org.igv.alignment.ReadStats;
 import org.igv.alignment.RenderOptions;
 import org.igv.alignment.Row;
 import org.igv.alignment.SAMAlignment;
+import org.igv.alignment.SparseAlignmentCounts;
 import org.igv.alignment.SpliceJunctionHelper;
 import org.igv.alignment.SpliceJunctionTrack;
+import org.igv.alignment.mods.BaseModificationSet;
+import org.igv.alignment.mods.BaseModificationUtils;
 import org.igv.feature.BasicFeature;
 import org.igv.data.BasicScore;
+import org.igv.feature.Cytoband;
 import org.igv.feature.FeatureUtils;
 import org.igv.feature.IGVFeature;
 import org.igv.feature.LocusScore;
 import org.igv.feature.SpliceJunctionFeature;
 import org.igv.feature.Strand;
+import org.igv.feature.genome.ChromAliasManager;
 import org.igv.feature.genome.Genome;
 import org.igv.feature.genome.GenomeManager;
 import org.igv.feature.tribble.GFFCodec;
@@ -35,11 +41,14 @@ import org.igv.feature.tribble.IGVBEDCodec;
 import org.igv.feature.tribble.PSLCodec;
 import org.igv.renderer.BarChartRenderer;
 import org.igv.renderer.ContinuousColorScale;
+import org.igv.renderer.CytobandRenderer;
 import org.igv.renderer.DataRange;
+import org.igv.renderer.FeatureDensityRenderer;
 import org.igv.renderer.HeatmapRenderer;
 import org.igv.renderer.IGVFeatureRenderer;
 import org.igv.renderer.LineplotRenderer;
 import org.igv.renderer.PointsRenderer;
+import org.igv.renderer.SpliceJunctionRenderer;
 import org.igv.track.DataTrack;
 import org.igv.track.FeatureTrack;
 import org.igv.track.LoadedDataInterval;
@@ -126,6 +135,21 @@ public final class BenchScenarios {
     public final PointsRenderer pointsRenderer;
     public final double[] featureSearchPositions;
     public final List<Alignment> splicedAlignments;
+
+    // Extended scenarios (v4)
+    public final FeatureDensityRenderer featureDensityRenderer;
+    public final SpliceJunctionRenderer spliceJunctionRenderer;
+    public final List<IGVFeature> renderJunctionFeatures;
+    public final ReferenceFrame junctionFrame;
+    public final FeatureTrack junctionTrack;
+    public final CytobandRenderer cytobandRenderer;
+    public final List<Cytoband> cytobands;
+    public final ReferenceFrame cytobandFrame;
+    public final ChromAliasManager chromAliasManager;
+    public final String[] aliasQueries;
+    public final byte[][] baseModSeqs;
+    public final String[] baseModMmTags;
+    public final byte[][] baseModMlArrays;
 
     private HttpServer localServer;
     private java.util.concurrent.ExecutorService localServerExecutor;
@@ -385,6 +409,95 @@ public final class BenchScenarios {
                 rec.setAttribute("XS", (i % 4 == 0) ? "+" : "-");
             }
             this.splicedAlignments.add(new SAMAlignment(rec));
+        }
+
+        // ---- Extended v4 fixtures (independent deterministic seeds) ----
+        // 13. FeatureDensityRenderer (reuses barChartTrack/barChartScores/heatmapFrame)
+        this.featureDensityRenderer = new FeatureDensityRenderer();
+
+        // 14. SpliceJunctionRenderer (200 deterministic SpliceJunctionFeatures)
+        SplittableRandom sjRenderRng = new SplittableRandom(SyntheticDataGenerator.SEED + 700);
+        this.spliceJunctionRenderer = new SpliceJunctionRenderer();
+        this.renderJunctionFeatures = new ArrayList<>(200);
+        for (int i = 0; i < 200; i++) {
+            int s = 20_000 + sjRenderRng.nextInt(15_000);
+            int e = s + 200 + sjRenderRng.nextInt(2_500);
+            Strand strand = (i & 1) == 0 ? Strand.POSITIVE : Strand.NEGATIVE;
+            SpliceJunctionFeature sj = new SpliceJunctionFeature(SyntheticDataGenerator.CHR, s, e, strand);
+            sj.setJunctionDepth(1 + sjRenderRng.nextInt(60));
+            sj.setJunctionStart(s + 25);
+            sj.setJunctionEnd(e - 25);
+            this.renderJunctionFeatures.add(sj);
+        }
+        this.junctionFrame = new ReferenceFrame("junctions");
+        this.junctionFrame.setBounds(0, IMG_WIDTH);
+        this.junctionFrame.jumpTo(SyntheticDataGenerator.CHR, 20_000, 38_000);
+        this.junctionTrack = new FeatureTrack((ResourceLocator) null, "bench_junctions");
+        this.junctionTrack.setDisplayMode(Track.DisplayMode.EXPANDED);
+
+        // 15. CytobandRenderer (100 deterministic bands across chr1)
+        this.cytobandRenderer = new CytobandRenderer(false);
+        this.cytobands = new ArrayList<>(100);
+        String[] stains = {"gneg", "gpos25", "gpos50", "gpos75", "gpos100", "acen"};
+        int bandWidth = SyntheticDataGenerator.CHR_LENGTH / 100;
+        for (int i = 0; i < 100; i++) {
+            int bs = i * bandWidth;
+            int be = (i == 99) ? SyntheticDataGenerator.CHR_LENGTH : bs + bandWidth;
+            String stain = (i == 49 || i == 50) ? "acen" : stains[i % 5];
+            this.cytobands.add(new Cytoband(SyntheticDataGenerator.CHR, bs, be, "p" + i, stain));
+        }
+        this.cytobandFrame = new ReferenceFrame("cytoband");
+        this.cytobandFrame.setBounds(0, IMG_WIDTH);
+        this.cytobandFrame.jumpTo(SyntheticDataGenerator.CHR, 0, SyntheticDataGenerator.CHR_LENGTH);
+
+        // 16. ChromAliasManager (alias lookup workload)
+        List<String> seqNames = new ArrayList<>();
+        for (int c = 1; c <= 22; c++) {
+            seqNames.add("chr" + c);
+        }
+        seqNames.add("chrX");
+        seqNames.add("chrY");
+        this.chromAliasManager = new ChromAliasManager(seqNames, genome);
+        SplittableRandom aliasRng = new SplittableRandom(SyntheticDataGenerator.SEED + 800);
+        this.aliasQueries = new String[200];
+        String[] candidates = {"chr1", "1", "chr2", "2", "chr10", "10", "chrX", "X", "chrY", "Y", "chrUn_999", "MT"};
+        for (int i = 0; i < aliasQueries.length; i++) {
+            aliasQueries[i] = candidates[aliasRng.nextInt(candidates.length)];
+        }
+
+        // 17. BaseModificationUtils (500 synthetic 1000-bp reads with MM/ML tags)
+        SplittableRandom bmRng = new SplittableRandom(SyntheticDataGenerator.SEED + 900);
+        int bmCount = 500;
+        this.baseModSeqs = new byte[bmCount][1_000];
+        this.baseModMmTags = new String[bmCount];
+        this.baseModMlArrays = new byte[bmCount][];
+        byte[] dna = {'A', 'C', 'G', 'T'};
+        for (int i = 0; i < bmCount; i++) {
+            byte[] seq = this.baseModSeqs[i];
+            int cCount = 0;
+            for (int k = 0; k < seq.length; k++) {
+                seq[k] = dna[bmRng.nextInt(4)];
+                if (seq[k] == 'C') cCount++;
+            }
+            StringBuilder mm = new StringBuilder("C+m?");
+            List<Byte> mlList = new ArrayList<>();
+            int skipped = 0;
+            for (int c = 0; c < cCount; c++) {
+                if (bmRng.nextInt(4) == 0) {
+                    mm.append(',').append(skipped);
+                    mlList.add((byte) bmRng.nextInt(256));
+                    skipped = 0;
+                } else {
+                    skipped++;
+                }
+            }
+            mm.append(';');
+            this.baseModMmTags[i] = mm.toString();
+            byte[] ml = new byte[mlList.size()];
+            for (int m = 0; m < ml.length; m++) {
+                ml[m] = mlList.get(m);
+            }
+            this.baseModMlArrays[i] = ml;
         }
     }
 
@@ -668,6 +781,116 @@ public final class BenchScenarios {
         combined.addAll(both);
         combined.addAll(combinedOpt);
         return combined;
+    }
+
+    // ---- Extended v4 Scenarios ----
+
+    public BufferedImage renderFeatureDensity() {
+        BufferedImage img = new BufferedImage(IMG_WIDTH, 80, BufferedImage.TYPE_INT_ARGB);
+        Graphics2D g = img.createGraphics();
+        try {
+            g.setColor(Color.WHITE);
+            g.fillRect(0, 0, IMG_WIDTH, 80);
+            Rectangle rect = new Rectangle(0, 0, IMG_WIDTH, 80);
+            g.setClip(rect);
+            RenderContext ctx = new RenderContext(null, g, heatmapFrame, rect, rect, rect);
+            try {
+                featureDensityRenderer.renderScores(barChartTrack, barChartScores, ctx, rect);
+            } finally {
+                ctx.dispose();
+            }
+        } finally {
+            g.dispose();
+        }
+        return img;
+    }
+
+    public BufferedImage renderJunctions() {
+        BufferedImage img = new BufferedImage(IMG_WIDTH, 150, BufferedImage.TYPE_INT_ARGB);
+        Graphics2D g = img.createGraphics();
+        try {
+            g.setColor(Color.WHITE);
+            g.fillRect(0, 0, IMG_WIDTH, 150);
+            Rectangle rect = new Rectangle(0, 0, IMG_WIDTH, 150);
+            g.setClip(rect);
+            RenderContext ctx = new RenderContext(null, g, junctionFrame, rect, rect, rect);
+            try {
+                spliceJunctionRenderer.render(renderJunctionFeatures, ctx, rect, junctionTrack);
+            } finally {
+                ctx.dispose();
+            }
+        } finally {
+            g.dispose();
+        }
+        return img;
+    }
+
+    public BufferedImage renderCytoband() {
+        BufferedImage img = new BufferedImage(IMG_WIDTH, 40, BufferedImage.TYPE_INT_ARGB);
+        Graphics2D g = img.createGraphics();
+        try {
+            g.setColor(Color.WHITE);
+            g.fillRect(0, 0, IMG_WIDTH, 40);
+            Rectangle rect = new Rectangle(0, 0, IMG_WIDTH, 40);
+            g.setClip(rect);
+            cytobandRenderer.drawIdeogram(cytobands, g, rect, cytobandFrame);
+            cytobandRenderer.drawTrack(cytobands, g, rect, cytobandFrame);
+        } finally {
+            g.dispose();
+        }
+        return img;
+    }
+
+    public long sparseCoverage() {
+        SparseAlignmentCounts counts = new SparseAlignmentCounts(0, 12_500_000, null);
+        for (Alignment al : sparseInterval.getAlignments()) {
+            counts.incCounts(al);
+        }
+        counts.finish();
+        long sum = counts.getNumberOfPoints() * 31L + counts.getMaxCount(0, 12_500_000);
+        int limit = Math.min(200, counts.getNumberOfPoints());
+        for (int i = 0; i < limit; i++) {
+            sum += counts.getTotalCount(i);
+        }
+        return sum;
+    }
+
+    public long genomeAliasLookup() {
+        long checksum = 0;
+        for (int round = 0; round < 500; round++) {
+            for (String q : aliasQueries) {
+                String res = chromAliasManager.getAliasName(q);
+                if (res != null) {
+                    checksum += res.length();
+                }
+            }
+        }
+        return checksum;
+    }
+
+    public int readStats() {
+        ReadStats stats = new ReadStats();
+        for (Alignment al : longAlignments) {
+            stats.addAlignment(al);
+        }
+        stats.compute();
+        return stats.inferType().ordinal();
+    }
+
+    public long baseModParsing() {
+        long totalSets = 0;
+        long totalPositions = 0;
+        for (int i = 0; i < baseModSeqs.length; i++) {
+            List<BaseModificationSet> sets = BaseModificationUtils.getBaseModificationSets(
+                    baseModMmTags[i], baseModMlArrays[i], baseModSeqs[i], (i & 1) == 1);
+            if (sets != null) {
+                totalSets += sets.size();
+                for (BaseModificationSet s : sets) {
+                    totalPositions += s.getLikelihoods().size();
+                }
+            }
+        }
+        return totalSets * 1_000_003L + totalPositions;
     }
 
     // ---- Helpers ----

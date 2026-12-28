@@ -151,4 +151,42 @@ public class IgvBenchmarks {
     public void spliceJunctions(Blackhole bh) {
         bh.consume(scenarios.spliceJunctions());
     }
+
+    @Benchmark
+    public void renderFeatureDensity(Blackhole bh) {
+        BufferedImage img = scenarios.renderFeatureDensity();
+        bh.consume(img.getRGB(600, 40));
+    }
+
+    @Benchmark
+    public void renderJunctions(Blackhole bh) {
+        BufferedImage img = scenarios.renderJunctions();
+        bh.consume(img.getRGB(600, 75));
+    }
+
+    @Benchmark
+    public void renderCytoband(Blackhole bh) {
+        BufferedImage img = scenarios.renderCytoband();
+        bh.consume(img.getRGB(600, 20));
+    }
+
+    @Benchmark
+    public void sparseCoverage(Blackhole bh) {
+        bh.consume(scenarios.sparseCoverage());
+    }
+
+    @Benchmark
+    public void genomeAliasLookup(Blackhole bh) {
+        bh.consume(scenarios.genomeAliasLookup());
+    }
+
+    @Benchmark
+    public void readStats(Blackhole bh) {
+        bh.consume(scenarios.readStats());
+    }
+
+    @Benchmark
+    public void baseModParsing(Blackhole bh) {
+        bh.consume(scenarios.baseModParsing());
+    }
 }
