@@ -76,6 +76,10 @@ import org.igv.feature.tribble.DGVCodec;
 import org.igv.ui.color.ColorUtilities;
 import org.igv.util.index.Interval;
 import org.igv.util.index.IntervalTree;
+import org.igv.feature.Exon;
+import org.igv.feature.genome.fasta.FastaIndexedSequence;
+import org.igv.feature.tribble.REPMaskCodec;
+import org.igv.util.FilterElement;
 
 import java.awt.Color;
 import java.awt.Graphics2D;
@@ -188,6 +192,16 @@ public final class BenchScenarios {
     public final int[] itQueryEnds;
     public final char[] dnaChars;
     public final String[] colorStrings;
+
+    // Extended scenarios (v7)
+    public final FastaIndexedSequence fastaSeq;
+    public final int[] fastaStarts;
+    public final FilterElement[] filterElements;
+    public final String[] filterValues;
+    public final List<String> repMaskLines;
+    public final List<BasicFeature> readingFrameGenes;
+    public final List<IGVFeature> geneRenderFeatures;
+    public final ReferenceFrame geneRenderFrame;
 
     private HttpServer localServer;
     private java.util.concurrent.ExecutorService localServerExecutor;
@@ -758,6 +772,93 @@ public final class BenchScenarios {
                 colorStrings[i] = "\"" + r + "," + g + "," + b + "\"";
             }
         }
+
+        // ---- Extended v7 fixtures (independent deterministic seeds) ----
+        // 30. FastaIndexedSequence (200 deterministic 500-bp reads from local ref.fa)
+        this.fastaSeq = new FastaIndexedSequence(SyntheticDataGenerator.REF_FA.toAbsolutePath().toString());
+        SplittableRandom faRng = new SplittableRandom(SyntheticDataGenerator.SEED + 2200);
+        this.fastaStarts = new int[200];
+        for (int i = 0; i < fastaStarts.length; i++) {
+            fastaStarts[i] = faRng.nextInt(SyntheticDataGenerator.CHR_LENGTH - 1_000);
+        }
+
+        // 31. FilterElement test (numeric + string filters across 5,000 values)
+        this.filterElements = new FilterElement[]{
+                new FilterElement("score", FilterElement.Operator.GREATER_THAN, "42.5"),
+                new FilterElement("score", FilterElement.Operator.LESS_THAN_OR_EQUAL, "85.0"),
+                new FilterElement("name", FilterElement.Operator.STARTS_WITH, "GENE_")
+        };
+        SplittableRandom feRng = new SplittableRandom(SyntheticDataGenerator.SEED + 2300);
+        this.filterValues = new String[5_000];
+        for (int i = 0; i < filterValues.length; i++) {
+            if ((i % 3) == 0) {
+                filterValues[i] = "GENE_" + feRng.nextInt(500);
+            } else {
+                filterValues[i] = String.format(java.util.Locale.ROOT, "%.2f", feRng.nextDouble() * 120.0);
+            }
+        }
+
+        // 32. Synthetic RepeatMasker lines (5,000 rows, 15 columns)
+        SplittableRandom rmRng = new SplittableRandom(SyntheticDataGenerator.SEED + 2400);
+        this.repMaskLines = new ArrayList<>(5_000);
+        String[] repNames = {"AluSx", "L1PA2", "MIRb", "MLT1A"};
+        String[] repClasses = {"SINE/Alu", "LINE/L1", "SINE/MIR", "LTR/ERVL-MaLR"};
+        for (int i = 0; i < 5_000; i++) {
+            int s = 1_000 + rmRng.nextInt(180_000);
+            int e = s + 150 + rmRng.nextInt(800);
+            char strand = (i & 1) == 0 ? '+' : '-';
+            int k = i & 3;
+            this.repMaskLines.add("585\t" + (200 + (i % 800)) + "\t12\t" + strand + "\t0\tchr1\t" + s + "\t" + e
+                    + "\t-1000\t" + strand + "\t" + repNames[k] + "\t" + repClasses[k]
+                    + "\t1\t300\t-5\t" + i);
+        }
+
+        // 33. Multi-exon genes for FeatureUtils.computeReadingFrames (1,500 genes, 5-10 exons each)
+        SplittableRandom rfgRng = new SplittableRandom(SyntheticDataGenerator.SEED + 2500);
+        this.readingFrameGenes = new ArrayList<>(1_500);
+        for (int g = 0; g < 1_500; g++) {
+            int txStart = 1_000 + rfgRng.nextInt(150_000);
+            int nExons = 5 + rfgRng.nextInt(6);
+            Strand strand = (g & 1) == 0 ? Strand.POSITIVE : Strand.NEGATIVE;
+            int cursor = txStart;
+            BasicFeature gene = new BasicFeature(SyntheticDataGenerator.CHR, txStart, txStart + 100, strand);
+            gene.setName("RFG_" + g);
+            for (int e = 0; e < nExons; e++) {
+                int len = 90 + rfgRng.nextInt(180);
+                Exon exon = new Exon(SyntheticDataGenerator.CHR, cursor, cursor + len, strand);
+                exon.setCodingStart(cursor + (e == 0 ? 15 : 0));
+                exon.setCodingEnd(cursor + len - (e == nExons - 1 ? 15 : 0));
+                gene.addExon(exon);
+                cursor += len + 150 + rfgRng.nextInt(300);
+            }
+            gene.setEnd(cursor);
+            this.readingFrameGenes.add(gene);
+        }
+
+        // 34. Multi-exon genes for IGVFeatureRenderer exon/arrow/label rendering (150 genes)
+        SplittableRandom grRng = new SplittableRandom(SyntheticDataGenerator.SEED + 2600);
+        this.geneRenderFeatures = new ArrayList<>(150);
+        for (int g = 0; g < 150; g++) {
+            int txStart = 1_000 + (g % 15) * 600 + grRng.nextInt(100);
+            int nExons = 6 + grRng.nextInt(7);
+            Strand strand = (g & 1) == 0 ? Strand.POSITIVE : Strand.NEGATIVE;
+            int cursor = txStart;
+            BasicFeature gene = new BasicFeature(SyntheticDataGenerator.CHR, txStart, txStart + 100, strand);
+            gene.setName("GENE_RENDER_" + g);
+            for (int e = 0; e < nExons; e++) {
+                int len = 100 + grRng.nextInt(200);
+                Exon exon = new Exon(SyntheticDataGenerator.CHR, cursor, cursor + len, strand);
+                exon.setCodingStart(cursor + (e == 0 ? 20 : 0));
+                exon.setCodingEnd(cursor + len - (e == nExons - 1 ? 20 : 0));
+                gene.addExon(exon);
+                cursor += len + 200 + grRng.nextInt(350);
+            }
+            gene.setEnd(cursor);
+            this.geneRenderFeatures.add(gene);
+        }
+        this.geneRenderFrame = new ReferenceFrame("gene_render");
+        this.geneRenderFrame.setBounds(0, IMG_WIDTH);
+        this.geneRenderFrame.jumpTo(SyntheticDataGenerator.CHR, 1_000, 12_000);
     }
 
     public void startLocalHttpServer() throws IOException {
@@ -1305,6 +1406,74 @@ public final class BenchScenarios {
             rgbXor ^= ColorUtilities.stringToColorNoDefault(s).getRGB();
         }
         return rgbXor;
+    }
+
+    // ---- Extended v7 Scenarios ----
+
+    public long fastaGetSeq() {
+        long checksum = 0;
+        for (int start : fastaStarts) {
+            byte[] seq = fastaSeq.getSequence(SyntheticDataGenerator.CHR, start, start + 500);
+            if (seq != null && seq.length > 0) {
+                checksum = checksum * 31L + seq[0] + seq[seq.length - 1] + seq.length;
+            }
+        }
+        return checksum;
+    }
+
+    public long filterElementTest() {
+        long hits = 0;
+        for (FilterElement fe : filterElements) {
+            for (String v : filterValues) {
+                if (fe.test(v)) {
+                    hits++;
+                }
+            }
+        }
+        return hits;
+    }
+
+    public List<Feature> parseRepMask() {
+        REPMaskCodec codec = new REPMaskCodec(genome);
+        List<Feature> out = new ArrayList<>(repMaskLines.size());
+        for (String line : repMaskLines) {
+            Feature f = codec.decode(line);
+            if (f != null) {
+                out.add(f);
+            }
+        }
+        return out;
+    }
+
+    public long computeReadingFrames() {
+        long sum = 0;
+        for (BasicFeature gene : readingFrameGenes) {
+            FeatureUtils.computeReadingFrames(gene);
+            for (Exon e : gene.getExons()) {
+                sum += e.getReadingFrame();
+            }
+        }
+        return sum;
+    }
+
+    public BufferedImage renderGeneTrackExons() {
+        BufferedImage img = new BufferedImage(IMG_WIDTH, 200, BufferedImage.TYPE_INT_ARGB);
+        Graphics2D g = img.createGraphics();
+        try {
+            g.setColor(Color.WHITE);
+            g.fillRect(0, 0, IMG_WIDTH, 200);
+            Rectangle rect = new Rectangle(0, 0, IMG_WIDTH, 200);
+            g.setClip(rect);
+            RenderContext ctx = new RenderContext(null, g, geneRenderFrame, rect, rect, rect);
+            try {
+                featureRenderer.render(geneRenderFeatures, ctx, new Rectangle(0, 0, IMG_WIDTH, 20), featureTrack);
+            } finally {
+                ctx.dispose();
+            }
+        } finally {
+            g.dispose();
+        }
+        return img;
     }
 
     // ---- Helpers ----

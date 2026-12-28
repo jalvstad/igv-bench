@@ -249,4 +249,30 @@ public class IgvBenchmarks {
     public void colorUtilitiesParse(Blackhole bh) {
         bh.consume(scenarios.colorUtilitiesParse());
     }
+
+    @Benchmark
+    public void fastaGetSeq(Blackhole bh) {
+        bh.consume(scenarios.fastaGetSeq());
+    }
+
+    @Benchmark
+    public void filterElementTest(Blackhole bh) {
+        bh.consume(scenarios.filterElementTest());
+    }
+
+    @Benchmark
+    public void parseRepMask(Blackhole bh) {
+        bh.consume(scenarios.parseRepMask());
+    }
+
+    @Benchmark
+    public void computeReadingFrames(Blackhole bh) {
+        bh.consume(scenarios.computeReadingFrames());
+    }
+
+    @Benchmark
+    public void renderGeneTrackExons(Blackhole bh) {
+        BufferedImage img = scenarios.renderGeneTrackExons();
+        bh.consume(img.getRGB(600, 10));
+    }
 }

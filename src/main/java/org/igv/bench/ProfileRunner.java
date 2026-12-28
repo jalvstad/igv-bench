@@ -70,5 +70,10 @@ public final class ProfileRunner {
         s.intervalTreeQuery();
         s.reverseComplement();
         s.colorUtilitiesParse();
+        s.fastaGetSeq();
+        s.filterElementTest();
+        s.parseRepMask();
+        s.computeReadingFrames();
+        s.renderGeneTrackExons();
     }
 }

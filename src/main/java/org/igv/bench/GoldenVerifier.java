@@ -118,6 +118,11 @@ public final class GoldenVerifier {
         map.put("interval_tree_query", String.valueOf(s.intervalTreeQuery()));
         map.put("reverse_complement", String.valueOf(s.reverseComplement()));
         map.put("color_utilities_parse", String.valueOf(s.colorUtilitiesParse()));
+        map.put("fasta_get_seq", String.valueOf(s.fastaGetSeq()));
+        map.put("filter_element_test", String.valueOf(s.filterElementTest()));
+        map.put("repmask_parse", hashFeatures(s.parseRepMask()));
+        map.put("compute_reading_frames", String.valueOf(s.computeReadingFrames()));
+        map.put("render_gene_exons_pixels", hashImage(s.renderGeneTrackExons()));
         return map;
     }
 
