@@ -30,3 +30,4 @@ timestamp	branch	commit	benchmark	metric_before	metric_after	alloc_before_mb	all
 2026-12-28	opt/gff-strip-quotes-fastpath	d3678d6	parseDenseGtf	192.71ms	70.91ms	49.39	44.69	KEPT	stripQuotes fast path in GFF2Helper.parseAttributes (-68.5% total alloc, 5.41x faster vs baseline)
 2026-12-28	opt/gff-getid-cache	6d5f245	parseDenseGtf	70.91ms	70.61ms	44.69	43.96	KEPT	Cache type+_id key + remove double containsKey/get lookups in GFF2Helper (-768KB/op, -69.0% total alloc)
 2026-12-28	opt/sam-cigar-zero-list	a9d99f9	samParseLongReads	10.63MB	8.37MB	10.63	8.37	KEPT	Skip ArrayList<CigarOperator> wrappers when no adjacent duplicate ops (-36.9% total alloc, 1.52x faster vs baseline)
+2026-12-28	opt/http-mappings-skip-loopback	ee67f27	HttpMappings.mapURL	-	-	-	-	KEPT	Skip remote URL migration table fetch for 127.0.0.1/localhost URLs (was 6.4% CPU in JFR)
