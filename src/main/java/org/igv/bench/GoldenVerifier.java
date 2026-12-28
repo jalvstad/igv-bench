@@ -66,7 +66,7 @@ public final class GoldenVerifier {
                 System.err.println("MISMATCH [" + key + "]: expected=" + exp + " actual=" + act);
                 failures++;
             } else {
-                System.out.println("OK [" + key + "] = " + act.substring(0, 16) + "...");
+                System.out.println("OK [" + key + "] = " + (act.length() > 16 ? act.substring(0, 16) + "..." : act));
             }
         }
         if (failures > 0) {

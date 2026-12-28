@@ -34,3 +34,6 @@ timestamp	branch	commit	benchmark	metric_before	metric_after	alloc_before_mb	all
 2026-12-28	opt/gff-int-parse-coords	1711a6d	parseDenseGtf	383.49ms	135.84ms	141.86	139.92	KEPT	Integer.parseInt fast path with Double fallback for GFF coords (-2.04MB/op standalone)
 2026-12-28	opt/sam-presize-gaps	9328bbb	samParseLongReads	6.50ms	6.22ms	8.37	8.15	KEPT	Pre-size gaps ArrayList(nRealGaps) in SAMAlignment (-232KB/op, -38.6% total alloc, 1.59x faster)
 2026-12-28	opt/genome-alias-single-lookup	-	samParseLongReads	9.88ms	9.68ms	13.27	13.27	REVERTED_NO_GAIN	Single ConcurrentHashMap.get() within noise of base on samParseLongReads
+2026-12-28	opt/heatmap-single-g2d	e6f5e0d	renderHeatmap	0.830ms	0.672ms	0.54	0.46	KEPT	Single Graphics2D + setColor in HeatmapRenderer (-97.6% non-image alloc: 83.8KB -> 2.0KB/frame, 1.24x faster)
+2026-12-28	opt/compression-utils-single-alloc	c0e323e	compressionDecompress	25.787ms	4.754ms	1.51	0.50	KEPT	Skip ByteArrayOutputStream on single-pass decompress (-66.6% alloc: 1.58MB -> 527KB/op, 5.42x faster combined with lazy)
+2026-12-28	opt/gff-direct-attr-scan	53c5765	parseDenseGtf	39.02ms	30.14ms	36.66	25.12	KEPT	Direct index scan in GFF2Helper.parseAttributes (-31.5% alloc vs fast-igv, 12.72x faster / -83.1% alloc vs base)
