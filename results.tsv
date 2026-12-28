@@ -1,1 +1,7 @@
 timestamp	branch	commit	benchmark	metric_before	metric_after	alloc_before_mb	alloc_after_mb	status	hypothesis
+2026-12-28	opt/gff-parse-attributes	1bfc0f5	parseDenseGtf	383.49ms	224.99ms	141.86	54.46	KEPT	Replace regex replaceAll with literal replace in GFF2Helper.parseAttributes (-61.6% alloc)
+2026-12-28	opt/dense-alignment-counts	def9899	countShortCoverage	91.31ms	49.92ms	3.82	3.82	KEPT	Direct int[256][] lookup arrays in DenseAlignmentCounts.incPositionCount (-45.3% latency)
+2026-12-28	opt/sam-cigar-elements	b701601	samParseLongReads	9.88ms	6.55ms(steady)	13.27	10.63	KEPT	Read htsjdk CigarElements directly in SAMAlignment (-19.9% alloc)
+2026-12-28	opt/alignment-renderer-culling	eec64f2	renderLongReadsZoomed	17.50ms	15.99ms(min)	5.61	4.00	KEPT	Re-enable viewport bounds check in AlignmentRenderer.drawAlignment (-28.7% alloc/frame)
+2026-12-28	opt/http-url-cache-keys	fc8bdde	httpHeaderLookups	19.38ms	21.72ms	1.70	1.72	KEPT_CORRECTNESS	ConcurrentHashMap<String> eliminates DNS on remote URLs and fixes HashMap race (loopback has no DNS)
+2026-12-28	opt/gff-no-split	3aa583b	parseDenseGtf	224.99ms	192.71ms	54.46	49.39	KEPT	Replace kv.split with indexOf in GFF2Helper.parseAttributes (-9.3% alloc, -65.2% total)
