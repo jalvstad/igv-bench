@@ -1,7 +1,9 @@
 package org.igv.bench;
 
 import com.sun.net.httpserver.HttpServer;
+import htsjdk.samtools.SAMFileHeader;
 import htsjdk.samtools.SAMRecord;
+import htsjdk.samtools.SAMSequenceRecord;
 import htsjdk.samtools.SamReader;
 import htsjdk.samtools.SamReaderFactory;
 import htsjdk.samtools.ValidationStringency;
@@ -18,19 +20,26 @@ import org.igv.alignment.RenderOptions;
 import org.igv.alignment.Row;
 import org.igv.alignment.SAMAlignment;
 import org.igv.alignment.SpliceJunctionHelper;
+import org.igv.alignment.SpliceJunctionTrack;
 import org.igv.feature.BasicFeature;
 import org.igv.data.BasicScore;
+import org.igv.feature.FeatureUtils;
 import org.igv.feature.IGVFeature;
 import org.igv.feature.LocusScore;
+import org.igv.feature.SpliceJunctionFeature;
 import org.igv.feature.Strand;
 import org.igv.feature.genome.Genome;
 import org.igv.feature.genome.GenomeManager;
 import org.igv.feature.tribble.GFFCodec;
+import org.igv.feature.tribble.IGVBEDCodec;
+import org.igv.feature.tribble.PSLCodec;
 import org.igv.renderer.BarChartRenderer;
 import org.igv.renderer.ContinuousColorScale;
 import org.igv.renderer.DataRange;
 import org.igv.renderer.HeatmapRenderer;
 import org.igv.renderer.IGVFeatureRenderer;
+import org.igv.renderer.LineplotRenderer;
+import org.igv.renderer.PointsRenderer;
 import org.igv.track.DataTrack;
 import org.igv.track.FeatureTrack;
 import org.igv.track.LoadedDataInterval;
@@ -108,6 +117,15 @@ public final class BenchScenarios {
     public final BarChartRenderer barChartRenderer;
     public final List<LocusScore> barChartScores;
     public final byte[][] compressedChunks;
+
+    // Extended scenarios (v3)
+    public final List<String> bedLines;
+    public final List<String> gff3Lines;
+    public final List<String> pslLines;
+    public final LineplotRenderer lineplotRenderer;
+    public final PointsRenderer pointsRenderer;
+    public final double[] featureSearchPositions;
+    public final List<Alignment> splicedAlignments;
 
     private HttpServer localServer;
     private java.util.concurrent.ExecutorService localServerExecutor;
@@ -235,6 +253,138 @@ public final class BenchScenarios {
                 raw[j] = (byte) ((j % 4 == 0) ? (i + j / 16) : rng.nextInt(16));
             }
             compressedChunks[i] = cu.compress(raw);
+        }
+
+        // ---- Extended v3 fixtures (independent deterministic seeds) ----
+        // 7. Synthetic BED12 lines (20,000 rows, exons + mix of quoted/unquoted names)
+        SplittableRandom bedRng = new SplittableRandom(SyntheticDataGenerator.SEED + 200);
+        this.bedLines = new ArrayList<>(20_000);
+        for (int i = 0; i < 20_000; i++) {
+            int s = 1_000 + bedRng.nextInt(180_000);
+            int blocks = 3 + bedRng.nextInt(4);
+            int[] sizes = new int[blocks];
+            int[] starts = new int[blocks];
+            int cursor = 0;
+            StringBuilder sbSizes = new StringBuilder();
+            StringBuilder sbStarts = new StringBuilder();
+            for (int b = 0; b < blocks; b++) {
+                sizes[b] = 80 + bedRng.nextInt(180);
+                starts[b] = cursor;
+                if (b > 0) {
+                    sbSizes.append(',');
+                    sbStarts.append(',');
+                }
+                sbSizes.append(sizes[b]);
+                sbStarts.append(starts[b]);
+                cursor += sizes[b] + 100 + bedRng.nextInt(300);
+            }
+            int e = s + cursor;
+            String name = (i % 5 == 0) ? "\"BED_" + i + "\"" : "BED_" + i;
+            char strand = (i & 1) == 0 ? '+' : '-';
+            this.bedLines.add(SyntheticDataGenerator.CHR + "\t" + s + "\t" + e + "\t" + name
+                    + "\t" + (100 + (i % 900)) + "\t" + strand + "\t" + s + "\t" + e
+                    + "\t0,128,255\t" + blocks + "\t" + sbSizes + "\t" + sbStarts);
+        }
+
+        // 8. Synthetic GFF3 lines (20,000 rows with multi-attribute col 9)
+        SplittableRandom gff3Rng = new SplittableRandom(SyntheticDataGenerator.SEED + 300);
+        this.gff3Lines = new ArrayList<>(20_000);
+        for (int i = 0; i < 20_000; i++) {
+            int s = 1_000 + gff3Rng.nextInt(180_000);
+            int e = s + 150 + gff3Rng.nextInt(600);
+            char strand = (i & 1) == 0 ? '+' : '-';
+            int geneIdx = i / 4;
+            this.gff3Lines.add(SyntheticDataGenerator.CHR + "\tsynth\texon\t" + s + "\t" + e
+                    + "\t.\t" + strand + "\t0\tID=exon_" + i + ";Parent=tx_" + geneIdx
+                    + ";Name=EX_" + i + ";Note=synth%20note%20" + (i % 17));
+        }
+
+        // 9. Synthetic 21-column PSL lines (10,000 rows, 5-8 blocks each)
+        SplittableRandom pslRng = new SplittableRandom(SyntheticDataGenerator.SEED + 400);
+        this.pslLines = new ArrayList<>(10_000);
+        for (int i = 0; i < 10_000; i++) {
+            int blocks = 5 + pslRng.nextInt(4);
+            int tStart = 1_000 + pslRng.nextInt(170_000);
+            int qCursor = 0;
+            int tCursor = tStart;
+            int matches = 0;
+            StringBuilder sbSizes = new StringBuilder();
+            StringBuilder sbQStarts = new StringBuilder();
+            StringBuilder sbTStarts = new StringBuilder();
+            for (int b = 0; b < blocks; b++) {
+                int len = 40 + pslRng.nextInt(80);
+                if (b > 0) {
+                    sbSizes.append(',');
+                    sbQStarts.append(',');
+                    sbTStarts.append(',');
+                }
+                sbSizes.append(len);
+                sbQStarts.append(qCursor);
+                sbTStarts.append(tCursor);
+                matches += len;
+                qCursor += len;
+                tCursor += len + 50 + pslRng.nextInt(250);
+            }
+            char strand = (i & 1) == 0 ? '+' : '-';
+            int qEnd = qCursor;
+            int qSize = qEnd + 10;
+            int tEnd = tCursor;
+            int tBaseInsert = (tEnd - tStart) - matches;
+            this.pslLines.add(matches + "\t2\t0\t0\t0\t0\t" + (blocks - 1) + "\t" + tBaseInsert
+                    + "\t" + strand + "\tQ_" + i + "\t" + qSize + "\t0\t" + qEnd
+                    + "\t" + SyntheticDataGenerator.CHR + "\t" + SyntheticDataGenerator.CHR_LENGTH
+                    + "\t" + tStart + "\t" + tEnd + "\t" + blocks
+                    + "\t" + sbSizes + ",\t" + sbQStarts + ",\t" + sbTStarts + ",");
+        }
+
+        // 10. Lineplot & Points renderers (reuse barChartTrack / barChartScores / heatmapFrame)
+        this.lineplotRenderer = new LineplotRenderer();
+        this.pointsRenderer = new PointsRenderer();
+
+        // 11. FeatureUtils search query positions (500 deterministic positions across denseFeatures)
+        SplittableRandom searchRng = new SplittableRandom(SyntheticDataGenerator.SEED + 500);
+        this.featureSearchPositions = new double[500];
+        for (int i = 0; i < featureSearchPositions.length; i++) {
+            this.featureSearchPositions[i] = 500 + searchRng.nextInt(34_000);
+        }
+
+        // 12. Synthetic spliced alignments (2,500 multi-block CIGARs with N introns & XS/TS tags)
+        SplittableRandom juncRng = new SplittableRandom(SyntheticDataGenerator.SEED + 600);
+        SAMFileHeader juncHeader = new SAMFileHeader();
+        juncHeader.setSortOrder(SAMFileHeader.SortOrder.coordinate);
+        juncHeader.addSequence(new SAMSequenceRecord(SyntheticDataGenerator.CHR, SyntheticDataGenerator.CHR_LENGTH));
+        this.splicedAlignments = new ArrayList<>(2_500);
+        byte[] dummyBases = new byte[140];
+        byte[] dummyQuals = new byte[140];
+        for (int k = 0; k < dummyBases.length; k++) {
+            dummyBases[k] = 'A';
+            dummyQuals[k] = 30;
+        }
+        for (int i = 0; i < 2_500; i++) {
+            SAMRecord rec = new SAMRecord(juncHeader);
+            rec.setReadName("sj_" + i);
+            rec.setReferenceName(SyntheticDataGenerator.CHR);
+            int bucket = (i % 50) * 500; // reuse splice sites so junctions merge & accumulate depth
+            rec.setAlignmentStart(20_000 + bucket + juncRng.nextInt(15));
+            rec.setMappingQuality(60);
+            rec.setReadNegativeStrandFlag((i & 1) == 1);
+            if ((i % 3) == 0) {
+                rec.setCigarString("40M1200N60M500N40M");
+                rec.setReadBases(dummyBases);
+                rec.setBaseQualities(dummyQuals);
+            } else {
+                rec.setCigarString("50M500N50M");
+                byte[] b100 = new byte[100];
+                byte[] q100 = new byte[100];
+                System.arraycopy(dummyBases, 0, b100, 0, 100);
+                System.arraycopy(dummyQuals, 0, q100, 0, 100);
+                rec.setReadBases(b100);
+                rec.setBaseQualities(q100);
+            }
+            if ((i % 2) == 0) {
+                rec.setAttribute("XS", (i % 4 == 0) ? "+" : "-");
+            }
+            this.splicedAlignments.add(new SAMAlignment(rec));
         }
     }
 
@@ -399,6 +549,125 @@ public final class BenchScenarios {
             total += out.length;
         }
         return total;
+    }
+
+    // ---- Extended v3 Scenarios ----
+
+    public List<Feature> parseBed() {
+        IGVBEDCodec codec = new IGVBEDCodec(genome);
+        List<Feature> out = new ArrayList<>(bedLines.size());
+        for (String line : bedLines) {
+            Feature f = codec.decode(line);
+            if (f != null) {
+                out.add(f);
+            }
+        }
+        return out;
+    }
+
+    public List<Feature> parseGff3() {
+        GFFCodec codec = new GFFCodec(GFFCodec.Version.GFF3, genome, null);
+        List<Feature> out = new ArrayList<>(gff3Lines.size());
+        for (String line : gff3Lines) {
+            Feature f = codec.decode(line);
+            if (f != null) {
+                out.add(f);
+            }
+        }
+        return out;
+    }
+
+    public List<Feature> parsePsl() {
+        PSLCodec codec = new PSLCodec(genome);
+        List<Feature> out = new ArrayList<>(pslLines.size());
+        for (String line : pslLines) {
+            Feature f = codec.decode(line);
+            if (f != null) {
+                out.add(f);
+            }
+        }
+        return out;
+    }
+
+    public BufferedImage renderLineplot() {
+        BufferedImage img = new BufferedImage(IMG_WIDTH, 100, BufferedImage.TYPE_INT_ARGB);
+        Graphics2D g = img.createGraphics();
+        try {
+            g.setColor(Color.WHITE);
+            g.fillRect(0, 0, IMG_WIDTH, 100);
+            Rectangle rect = new Rectangle(0, 0, IMG_WIDTH, 100);
+            g.setClip(rect);
+            RenderContext ctx = new RenderContext(null, g, heatmapFrame, rect, rect, rect);
+            try {
+                lineplotRenderer.renderScores(barChartTrack, barChartScores, ctx, rect);
+            } finally {
+                ctx.dispose();
+            }
+        } finally {
+            g.dispose();
+        }
+        return img;
+    }
+
+    public BufferedImage renderPoints() {
+        BufferedImage img = new BufferedImage(IMG_WIDTH, 100, BufferedImage.TYPE_INT_ARGB);
+        Graphics2D g = img.createGraphics();
+        try {
+            g.setColor(Color.WHITE);
+            g.fillRect(0, 0, IMG_WIDTH, 100);
+            Rectangle rect = new Rectangle(0, 0, IMG_WIDTH, 100);
+            g.setClip(rect);
+            RenderContext ctx = new RenderContext(null, g, heatmapFrame, rect, rect, rect);
+            try {
+                pointsRenderer.renderScores(barChartTrack, barChartScores, ctx, rect);
+            } finally {
+                ctx.dispose();
+            }
+        } finally {
+            g.dispose();
+        }
+        return img;
+    }
+
+    public PackedAlignments packLongAlignments() {
+        return new AlignmentPacker().packAlignments(
+                longInterval, renderOptions, zoomedFrame, Track.DisplayMode.EXPANDED);
+    }
+
+    public DenseAlignmentCounts countLongCoverage() {
+        return computeCounts(longAlignments, 20_000, 90_000);
+    }
+
+    public long featureUtilsSearch() {
+        long checksum = 0;
+        for (double pos : featureSearchPositions) {
+            Feature at = FeatureUtils.getFeatureAt(pos, 5, denseFeatures);
+            if (at != null) {
+                checksum += at.getStart() * 31L + at.getEnd();
+            }
+            Feature after = FeatureUtils.getFeatureStartsAfter(pos, denseFeatures);
+            if (after != null) {
+                checksum += after.getStart() * 17L + after.getEnd();
+            }
+            Feature centered = FeatureUtils.getFeatureCenteredAfter(pos, denseFeatures);
+            if (centered != null) {
+                checksum += centered.getStart() * 13L + centered.getEnd();
+            }
+        }
+        return checksum;
+    }
+
+    public List<SpliceJunctionFeature> spliceJunctions() {
+        SpliceJunctionHelper helper = new SpliceJunctionHelper();
+        for (Alignment al : splicedAlignments) {
+            helper.addAlignment(al);
+        }
+        List<SpliceJunctionFeature> both = helper.getFilteredJunctions(SpliceJunctionTrack.StrandOption.BOTH, 1);
+        List<SpliceJunctionFeature> combinedOpt = helper.getFilteredJunctions(SpliceJunctionTrack.StrandOption.COMBINE, 1);
+        List<SpliceJunctionFeature> combined = new ArrayList<>(both.size() + combinedOpt.size());
+        combined.addAll(both);
+        combined.addAll(combinedOpt);
+        return combined;
     }
 
     // ---- Helpers ----

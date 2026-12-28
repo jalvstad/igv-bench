@@ -104,4 +104,51 @@ public class IgvBenchmarks {
     public void compressionDecompress(Blackhole bh) {
         bh.consume(scenarios.compressionDecompress());
     }
+
+    @Benchmark
+    public void parseBed(Blackhole bh) {
+        bh.consume(scenarios.parseBed());
+    }
+
+    @Benchmark
+    public void parseGff3(Blackhole bh) {
+        bh.consume(scenarios.parseGff3());
+    }
+
+    @Benchmark
+    public void parsePsl(Blackhole bh) {
+        bh.consume(scenarios.parsePsl());
+    }
+
+    @Benchmark
+    public void renderLineplot(Blackhole bh) {
+        BufferedImage img = scenarios.renderLineplot();
+        bh.consume(img.getRGB(600, 50));
+    }
+
+    @Benchmark
+    public void renderPoints(Blackhole bh) {
+        BufferedImage img = scenarios.renderPoints();
+        bh.consume(img.getRGB(600, 50));
+    }
+
+    @Benchmark
+    public void packLongAlignments(Blackhole bh) {
+        bh.consume(scenarios.packLongAlignments());
+    }
+
+    @Benchmark
+    public void countLongCoverage(Blackhole bh) {
+        bh.consume(scenarios.countLongCoverage());
+    }
+
+    @Benchmark
+    public void featureUtilsSearch(Blackhole bh) {
+        bh.consume(scenarios.featureUtilsSearch());
+    }
+
+    @Benchmark
+    public void spliceJunctions(Blackhole bh) {
+        bh.consume(scenarios.spliceJunctions());
+    }
 }

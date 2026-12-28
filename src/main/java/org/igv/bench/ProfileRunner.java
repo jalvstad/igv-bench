@@ -42,5 +42,14 @@ public final class ProfileRunner {
         s.renderHeatmap();
         s.renderBarChart();
         s.compressionDecompress();
+        s.parseBed();
+        s.parseGff3();
+        s.parsePsl();
+        s.renderLineplot();
+        s.renderPoints();
+        s.packLongAlignments();
+        s.countLongCoverage();
+        s.featureUtilsSearch();
+        s.spliceJunctions();
     }
 }

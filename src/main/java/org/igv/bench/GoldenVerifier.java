@@ -90,6 +90,15 @@ public final class GoldenVerifier {
         map.put("render_heatmap_pixels", hashImage(s.renderHeatmap()));
         map.put("render_barchart_pixels", hashImage(s.renderBarChart()));
         map.put("compression_decompress", String.valueOf(s.compressionDecompress()));
+        map.put("bed_parse", hashFeatures(s.parseBed()));
+        map.put("gff3_parse", hashFeatures(s.parseGff3()));
+        map.put("psl_parse", hashFeatures(s.parsePsl()));
+        map.put("render_lineplot_pixels", hashImage(s.renderLineplot()));
+        map.put("render_points_pixels", hashImage(s.renderPoints()));
+        map.put("pack_long", hashPacked(s.packLongAlignments()));
+        map.put("coverage_long", hashCounts(s.countLongCoverage(), 20_000, 90_000));
+        map.put("feature_utils_search", String.valueOf(s.featureUtilsSearch()));
+        map.put("splice_junctions", hashJunctions(s.spliceJunctions()));
         return map;
     }
 
@@ -190,6 +199,20 @@ public final class GoldenVerifier {
             buf.clear();
             buf.putInt(f.getStart());
             buf.putInt(f.getEnd());
+            md.update(buf.array());
+        }
+        return HexFormat.of().formatHex(md.digest());
+    }
+
+    private static String hashJunctions(List<org.igv.feature.SpliceJunctionFeature> junctions) throws NoSuchAlgorithmException {
+        MessageDigest md = MessageDigest.getInstance("SHA-256");
+        ByteBuffer buf = ByteBuffer.allocate(16);
+        for (var j : junctions) {
+            buf.clear();
+            buf.putInt(j.getStart());
+            buf.putInt(j.getEnd());
+            buf.putInt(j.getJunctionDepth());
+            buf.putInt(j.getStrand().ordinal());
             md.update(buf.array());
         }
         return HexFormat.of().formatHex(md.digest());
