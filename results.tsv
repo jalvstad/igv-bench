@@ -5,3 +5,19 @@ timestamp	branch	commit	benchmark	metric_before	metric_after	alloc_before_mb	all
 2026-12-28	opt/alignment-renderer-culling	eec64f2	renderLongReadsZoomed	17.50ms	15.99ms(min)	5.61	4.00	KEPT	Re-enable viewport bounds check in AlignmentRenderer.drawAlignment (-28.7% alloc/frame)
 2026-12-28	opt/http-url-cache-keys	fc8bdde	httpHeaderLookups	19.38ms	21.72ms	1.70	1.72	KEPT_CORRECTNESS	ConcurrentHashMap<String> eliminates DNS on remote URLs and fixes HashMap race (loopback has no DNS)
 2026-12-28	opt/gff-no-split	3aa583b	parseDenseGtf	224.99ms	192.71ms	54.46	49.39	KEPT	Replace kv.split with indexOf in GFF2Helper.parseAttributes (-9.3% alloc, -65.2% total)
+2026-12-28	opt/stringutils-break-quoted	d7dada0	parseDenseGtf	383.49ms	362.21ms	141.86	136.77	KEPT	Replace toCharArray+StringBuffer with charAt+substring in StringUtils.breakQuotedString (-5.34MB/op)
+2026-12-28	opt/gff-tab-split	bd05d6d	parseDenseGtf	383.49ms	349.07ms	141.86	138.32	KEPT	Replace Globals.tabPattern.split with indexOf('	') in GFFCodec.decode (-3.71MB/op)
+2026-12-28	opt/dense-counts-hoist	-	countShortCoverage	49.92ms	47.82ms	3.82	3.82	REVERTED_NO_GAIN	Hoisting bounds/strand arrays in incBlockCounts within noise of Cycle 2
+2026-12-28	opt/base-renderer-shaded-cache	ae3bbc8	renderShortReadsZoomed	28.32ms	34.68ms	3.97	3.96	KEPT	Packed Long RGB+alpha key + ConcurrentHashMap in BaseRenderer (-9.9KB/frame, -3.0% non-image alloc)
+2026-12-28	opt/alignment-renderer-sa	-	renderLongReadsZoomed	28.77ms	30.38ms	5.61	5.61	REVERTED_NO_GAIN	Synthetic long reads lack SA tags; within noise
+2026-12-28	opt/skip-genark-for-local-genome	6da3014	startup_local_genome	17.5s	15.0s	-	-	KEPT	Skip HostedGenomes GenArk 50k-line download for local genomes (eliminated 14 CPU samples + 8 SocketReads)
+2026-12-28	opt/alignment-packer-dense-bitset	ebcdc28	packShortAlignments	8.30ms	2.36ms(steady)	1.31	1.29	KEPT	Hoist emptyBuckets list + BitSet index on DenseBucketCollection (-21.2KB/op)
+2026-12-28	opt/feature-renderer-g2d-dispose	369db31	IGVFeatureRenderer	-	-	-	-	KEPT_CORRECTNESS	Wrap Graphics2D.create() in try/finally g.dispose() in drawStrandArrows (eliminates per-exon leak)
+2026-12-28	opt/compression-utils-lazy	f21d49a	CompressionUtils	-	-	-	-	KEPT_CORRECTNESS	Lazy Inflater/Deflater + end() before replace (cuts native zlib allocs in half on BigWig/BigBed/Hi-C decompress)
+2026-12-28	opt/alignment-packer-sparse-treemap	bba9221	AlignmentPacker.Sparse	-	-	-	-	KEPT	Replace HashMap+sort-keys-per-row with TreeMap.ceilingEntry (O(rows*K log K) -> O(N log K))
+2026-12-28	opt/sam-sa-negative-cache	-	renderLongReadsZoomed	28.77ms	33.25ms	5.61	5.61	REVERTED_NO_GAIN	Did not reduce steady-state alloc on renderLongReadsZoomed
+2026-12-28	opt/alignment-renderer-single-ref	aeadf80	renderLongReadsZoomed	17.50ms	16.49ms(min)	4.00	3.99	KEPT	Fetch visible reference once per alignment for non-bisulfite modes (-12.9KB/frame, -83.3% non-image alloc)
+2026-12-28	opt/gff-sequential-id	-	parseDenseGtf	383.49ms	357.78ms	141.86	141.86	REVERTED_NO_GAIN	Synthetic GTF features all have IDs; UUID.randomUUID() not hit
+2026-12-28	opt/packed-features-treemap	f47d473	PackedFeatures	-	-	-	-	KEPT	Replace O(R*B) LinkedHashMap scan with TreeMap.ceilingEntry (O(N log B), zero emptyBucketKeys list)
+2026-12-28	opt/genome-alias-negative-cache	a0b251d	Genome.getCanonicalChrName	-	-	-	-	KEPT_CORRECTNESS	ConcurrentHashMap + negative-cache unaliased chromosome names (prevents repeated alias searches per feature)
+2026-12-28	opt/http-head-close-stream	3a1c09e	HttpUtils	-	-	-	-	KEPT_CORRECTNESS	Drain/close GET fallback stream in getHeaderField/getLastModified for HTTP keep-alive reuse
