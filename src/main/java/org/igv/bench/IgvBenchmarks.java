@@ -275,4 +275,39 @@ public class IgvBenchmarks {
         BufferedImage img = scenarios.renderGeneTrackExons();
         bh.consume(img.getRGB(600, 10));
     }
+
+    @Benchmark
+    public void parseLocus(Blackhole bh) {
+        bh.consume(scenarios.parseLocus());
+    }
+
+    @Benchmark
+    public void samUtilsCigar(Blackhole bh) {
+        bh.consume(scenarios.samUtilsCigar());
+    }
+
+    @Benchmark
+    public void fileUtilsRelPath(Blackhole bh) {
+        bh.consume(scenarios.fileUtilsRelPath());
+    }
+
+    @Benchmark
+    public void tdfWriteTile(Blackhole bh) throws IOException {
+        bh.consume(scenarios.tdfWriteTile());
+    }
+
+    @Benchmark
+    public void md5Checksum(Blackhole bh) throws Exception {
+        bh.consume(scenarios.md5Checksum());
+    }
+
+    @Benchmark
+    public void dataTrackAverageScore(Blackhole bh) {
+        bh.consume(scenarios.dataTrackAverageScore());
+    }
+
+    @Benchmark
+    public void dataTrackGetRegionScore(Blackhole bh) {
+        bh.consume(scenarios.dataTrackGetRegionScore());
+    }
 }

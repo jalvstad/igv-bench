@@ -80,6 +80,11 @@ import org.igv.feature.Exon;
 import org.igv.feature.genome.fasta.FastaIndexedSequence;
 import org.igv.feature.tribble.REPMaskCodec;
 import org.igv.util.FilterElement;
+import org.igv.alignment.reader.SamUtils;
+import org.igv.feature.Locus;
+import org.igv.track.RegionScoreType;
+import org.igv.util.FileUtils;
+import org.igv.util.MD5Checksum;
 
 import java.awt.Color;
 import java.awt.Graphics2D;
@@ -202,6 +207,15 @@ public final class BenchScenarios {
     public final List<BasicFeature> readingFrameGenes;
     public final List<IGVFeature> geneRenderFeatures;
     public final ReferenceFrame geneRenderFrame;
+
+    // Extended scenarios (v8)
+    public final String[] locusStrings;
+    public final String[] cigarStrings;
+    public final int[] tdfWriteStarts;
+    public final int[] tdfWriteEnds;
+    public final float[][] tdfWriteData;
+    public final String[] tdfWriteNames;
+    public final int[] avgQueryStarts;
 
     private HttpServer localServer;
     private java.util.concurrent.ExecutorService localServerExecutor;
@@ -859,6 +873,69 @@ public final class BenchScenarios {
         this.geneRenderFrame = new ReferenceFrame("gene_render");
         this.geneRenderFrame.setBounds(0, IMG_WIDTH);
         this.geneRenderFrame.jumpTo(SyntheticDataGenerator.CHR, 1_000, 12_000);
+
+        // ---- Extended v8 fixtures (independent deterministic seeds) ----
+        // 35. Synthetic locus strings (10,000 entries, mix of comma-formatted & plain)
+        SplittableRandom locRng = new SplittableRandom(SyntheticDataGenerator.SEED + 2700);
+        this.locusStrings = new String[10_000];
+        String[] chrs = {"chr1", "chr2", "chr10", "chrX"};
+        for (int i = 0; i < locusStrings.length; i++) {
+            String c = chrs[i & 3];
+            int s = 10_000 + locRng.nextInt(9_000_000);
+            int e = s + 500 + locRng.nextInt(50_000);
+            if ((i & 1) == 0) {
+                locusStrings[i] = String.format(java.util.Locale.ROOT, "%s:%,d-%,d", c, s, e);
+            } else {
+                locusStrings[i] = c + ":" + s + "-" + e;
+            }
+        }
+
+        // 36. Synthetic CIGAR strings (10,000 entries, mix of short & multi-op long)
+        SplittableRandom cigRng = new SplittableRandom(SyntheticDataGenerator.SEED + 2800);
+        this.cigarStrings = new String[10_000];
+        for (int i = 0; i < cigarStrings.length; i++) {
+            if ((i % 3) == 0) {
+                cigarStrings[i] = "150M";
+            } else if ((i % 3) == 1) {
+                cigarStrings[i] = "10S" + (60 + cigRng.nextInt(40)) + "M2I"
+                        + (50 + cigRng.nextInt(40)) + "M1D" + (40 + cigRng.nextInt(30)) + "M5S";
+            } else {
+                StringBuilder cb = new StringBuilder(64);
+                cb.append("40S");
+                for (int b = 0; b < 8; b++) {
+                    cb.append(80 + cigRng.nextInt(120)).append('M');
+                    if (b < 7) {
+                        cb.append(1 + cigRng.nextInt(4)).append((b & 1) == 0 ? 'I' : 'D');
+                    }
+                }
+                cb.append("30S");
+                cigarStrings[i] = cb.toString();
+            }
+        }
+
+        // 37. TDF write fixture (1,000 points x 4 samples)
+        SplittableRandom twRng = new SplittableRandom(SyntheticDataGenerator.SEED + 2900);
+        int twPts = 1_000;
+        int twSamples = 4;
+        this.tdfWriteStarts = new int[twPts];
+        this.tdfWriteEnds = new int[twPts];
+        this.tdfWriteNames = new String[twPts];
+        this.tdfWriteData = new float[twSamples][twPts];
+        for (int p = 0; p < twPts; p++) {
+            tdfWriteStarts[p] = 1_000 + p * 25;
+            tdfWriteEnds[p] = tdfWriteStarts[p] + 20;
+            tdfWriteNames[p] = "W_" + p;
+            for (int s = 0; s < twSamples; s++) {
+                tdfWriteData[s][p] = (float) (twRng.nextDouble() * 100.0);
+            }
+        }
+
+        // 38. Query windows for DataTrack.getAverageScore / getRegionScore (500 windows)
+        SplittableRandom aqRng = new SplittableRandom(SyntheticDataGenerator.SEED + 3000);
+        this.avgQueryStarts = new int[500];
+        for (int i = 0; i < avgQueryStarts.length; i++) {
+            avgQueryStarts[i] = aqRng.nextInt(190_000);
+        }
     }
 
     public void startLocalHttpServer() throws IOException {
@@ -1474,6 +1551,77 @@ public final class BenchScenarios {
             g.dispose();
         }
         return img;
+    }
+
+    // ---- Extended v8 Scenarios ----
+
+    public long parseLocus() {
+        long sum = 0;
+        for (String s : locusStrings) {
+            Locus loc = new Locus(s);
+            sum += (loc.getEnd() - loc.getStart());
+            org.igv.feature.Range r = org.igv.feature.Range.fromString(s);
+            if (r != null) {
+                sum += (r.getEnd() - r.getStart());
+            }
+        }
+        return sum;
+    }
+
+    public long samUtilsCigar() {
+        long sum = 0;
+        for (String c : cigarStrings) {
+            sum += SamUtils.getPaddedReferenceLength(c);
+        }
+        return sum;
+    }
+
+    public long fileUtilsRelPath() {
+        long sum = 0;
+        for (int i = 0; i < 10_000; i++) {
+            String rel = FileUtils.getRelativePath("/a/b/c/d/e/f/g.bam", "/a/b/c/x/y/z/h.bai", "/");
+            if (rel != null) {
+                sum += rel.length();
+            }
+        }
+        return sum;
+    }
+
+    public long tdfWriteTile() throws IOException {
+        long sum = 0;
+        for (int i = 0; i < 50; i++) {
+            byte[] bytes = TdfTileBenchHelper.encodeBedTile(
+                    1_000, tdfWriteStarts, tdfWriteEnds, tdfWriteData, tdfWriteNames);
+            sum += bytes.length;
+        }
+        return sum;
+    }
+
+    public String md5Checksum() throws Exception {
+        String last = "";
+        String path = SyntheticDataGenerator.SHORT_BAM.toAbsolutePath().toString();
+        for (int i = 0; i < 5; i++) {
+            last = MD5Checksum.getMD5Checksum(path);
+        }
+        return last;
+    }
+
+    public long dataTrackAverageScore() {
+        double sum = 0.0;
+        for (int s : avgQueryStarts) {
+            sum += inViewTrack.getAverageScore(SyntheticDataGenerator.CHR, s, s + 2_000, 0);
+        }
+        return Math.round(sum * 10.0);
+    }
+
+    public long dataTrackGetRegionScore() {
+        double sum = 0.0;
+        for (int i = 0; i < 200; i++) {
+            int s = avgQueryStarts[i];
+            sum += inViewTrack.getRegionScore(
+                    SyntheticDataGenerator.CHR, s, s + 5_000, 0, RegionScoreType.FLUX, null);
+        }
+        return Math.round(sum * 10.0);
     }
 
     // ---- Helpers ----

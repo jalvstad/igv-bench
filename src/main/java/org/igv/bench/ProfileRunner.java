@@ -75,5 +75,11 @@ public final class ProfileRunner {
         s.parseRepMask();
         s.computeReadingFrames();
         s.renderGeneTrackExons();
+        s.parseLocus();
+        s.samUtilsCigar();
+        s.fileUtilsRelPath();
+        s.tdfWriteTile();
+        s.dataTrackAverageScore();
+        s.dataTrackGetRegionScore();
     }
 }

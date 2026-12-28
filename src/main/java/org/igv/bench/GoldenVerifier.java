@@ -123,6 +123,13 @@ public final class GoldenVerifier {
         map.put("repmask_parse", hashFeatures(s.parseRepMask()));
         map.put("compute_reading_frames", String.valueOf(s.computeReadingFrames()));
         map.put("render_gene_exons_pixels", hashImage(s.renderGeneTrackExons()));
+        map.put("locus_parse", String.valueOf(s.parseLocus()));
+        map.put("sam_utils_cigar", String.valueOf(s.samUtilsCigar()));
+        map.put("file_utils_relpath", String.valueOf(s.fileUtilsRelPath()));
+        map.put("tdf_write_tile", String.valueOf(s.tdfWriteTile()));
+        map.put("md5_checksum", s.md5Checksum());
+        map.put("datatrack_avg_score", String.valueOf(s.dataTrackAverageScore()));
+        map.put("datatrack_region_score", String.valueOf(s.dataTrackGetRegionScore()));
         return map;
     }
 
