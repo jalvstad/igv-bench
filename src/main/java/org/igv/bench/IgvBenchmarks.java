@@ -71,4 +71,37 @@ public class IgvBenchmarks {
     public void httpHeaderLookups(Blackhole bh) throws IOException {
         bh.consume(scenarios.httpHeaderLookups(50));
     }
+
+    @Benchmark
+    public void packSparseAlignments(Blackhole bh) {
+        bh.consume(scenarios.packSparseAlignments());
+    }
+
+    @Benchmark
+    public void packDenseFeatures(Blackhole bh) {
+        bh.consume(scenarios.packDenseFeatures());
+    }
+
+    @Benchmark
+    public void renderFeatureTrack(Blackhole bh) {
+        BufferedImage img = scenarios.renderFeatureTrack();
+        bh.consume(img.getRGB(600, 10));
+    }
+
+    @Benchmark
+    public void renderHeatmap(Blackhole bh) {
+        BufferedImage img = scenarios.renderHeatmap();
+        bh.consume(img.getRGB(600, 50));
+    }
+
+    @Benchmark
+    public void renderBarChart(Blackhole bh) {
+        BufferedImage img = scenarios.renderBarChart();
+        bh.consume(img.getRGB(600, 60));
+    }
+
+    @Benchmark
+    public void compressionDecompress(Blackhole bh) {
+        bh.consume(scenarios.compressionDecompress());
+    }
 }

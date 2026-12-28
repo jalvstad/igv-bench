@@ -84,7 +84,29 @@ public final class GoldenVerifier {
         map.put("render_short_zoomed_pixels", hashImage(s.renderShortReadsZoomed()));
         map.put("render_long_zoomed_pixels", hashImage(s.renderLongReadsZoomed()));
         map.put("gff_parse", hashFeatures(s.parseDenseGtf()));
+        map.put("pack_sparse", hashPacked(s.packSparseAlignments()));
+        map.put("pack_features_dense", hashFeatureRows(s.packDenseFeatures()));
+        map.put("render_feature_pixels", hashImage(s.renderFeatureTrack()));
+        map.put("render_heatmap_pixels", hashImage(s.renderHeatmap()));
+        map.put("render_barchart_pixels", hashImage(s.renderBarChart()));
+        map.put("compression_decompress", String.valueOf(s.compressionDecompress()));
         return map;
+    }
+
+    private static String hashFeatureRows(
+            List<org.igv.track.PackedFeatures<org.igv.feature.IGVFeature>.FeatureRow> rows) throws NoSuchAlgorithmException {
+        MessageDigest md = MessageDigest.getInstance("SHA-256");
+        ByteBuffer buf = ByteBuffer.allocate(12);
+        for (int r = 0; r < rows.size(); r++) {
+            for (var f : rows.get(r).getFeatures()) {
+                buf.clear();
+                buf.putInt(r);
+                buf.putInt(f.getStart());
+                buf.putInt(f.getEnd());
+                md.update(buf.array());
+            }
+        }
+        return HexFormat.of().formatHex(md.digest());
     }
 
     private static String hashImage(BufferedImage img) throws NoSuchAlgorithmException {

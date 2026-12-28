@@ -36,5 +36,11 @@ public final class ProfileRunner {
         s.renderLongReadsZoomed();
         s.parseDenseGtf();
         s.httpHeaderLookups(30);
+        s.packSparseAlignments();
+        s.packDenseFeatures();
+        s.renderFeatureTrack();
+        s.renderHeatmap();
+        s.renderBarChart();
+        s.compressionDecompress();
     }
 }
