@@ -27,3 +27,4 @@ timestamp	branch	commit	benchmark	metric_before	metric_after	alloc_before_mb	all
 2026-12-28	opt/sam-reader-pool-cache-index	d8e1a22	SamReaderPool	-	-	-	-	KEPT_CORRECTNESS	Cache resolved indexPath on pool to skip repeated HTTP HEAD probes on new readers
 2026-12-28	opt/coverage-track-skip-offscreen	259f268	CoverageTrack	-	-	-	-	KEPT	Start both dense CoverageTrack render passes at firstVisibleIdx instead of idx=0
 2026-12-28	opt/readstats-quality-bitset	539865a	ReadStats.addAlignment	-	-	-	-	KEPT	Replace HashSet<Integer> qualityScores with boolean[256] + reuse cigarString.length (was 6.7% CPU in JFR)
+2026-12-28	opt/gff-strip-quotes-fastpath	d3678d6	parseDenseGtf	192.71ms	70.91ms	49.39	44.69	KEPT	stripQuotes fast path in GFF2Helper.parseAttributes (-68.5% total alloc, 5.41x faster vs baseline)
