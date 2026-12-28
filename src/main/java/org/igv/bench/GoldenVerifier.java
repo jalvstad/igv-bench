@@ -113,6 +113,11 @@ public final class GoldenVerifier {
         map.put("tdf_tiles_read", String.valueOf(s.readTdfTiles()));
         map.put("datatrack_inview_range", String.valueOf(s.dataTrackInViewRange()));
         map.put("colorstop_scale_lookup", String.valueOf(s.colorStopScaleLookup()));
+        map.put("dgv_parse", hashFeatures(s.parseDgv()));
+        map.put("wig_fixedstep_parse", String.valueOf(s.parseWigFixedStep()));
+        map.put("interval_tree_query", String.valueOf(s.intervalTreeQuery()));
+        map.put("reverse_complement", String.valueOf(s.reverseComplement()));
+        map.put("color_utilities_parse", String.valueOf(s.colorUtilitiesParse()));
         return map;
     }
 

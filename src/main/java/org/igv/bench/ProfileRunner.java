@@ -65,5 +65,10 @@ public final class ProfileRunner {
         s.readTdfTiles();
         s.dataTrackInViewRange();
         s.colorStopScaleLookup();
+        s.parseDgv();
+        s.parseWigFixedStep();
+        s.intervalTreeQuery();
+        s.reverseComplement();
+        s.colorUtilitiesParse();
     }
 }

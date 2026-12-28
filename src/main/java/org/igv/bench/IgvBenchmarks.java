@@ -224,4 +224,29 @@ public class IgvBenchmarks {
     public void colorStopScaleLookup(Blackhole bh) {
         bh.consume(scenarios.colorStopScaleLookup());
     }
+
+    @Benchmark
+    public void parseDgv(Blackhole bh) {
+        bh.consume(scenarios.parseDgv());
+    }
+
+    @Benchmark
+    public void parseWigFixedStep(Blackhole bh) {
+        bh.consume(scenarios.parseWigFixedStep());
+    }
+
+    @Benchmark
+    public void intervalTreeQuery(Blackhole bh) {
+        bh.consume(scenarios.intervalTreeQuery());
+    }
+
+    @Benchmark
+    public void reverseComplement(Blackhole bh) {
+        bh.consume(scenarios.reverseComplement());
+    }
+
+    @Benchmark
+    public void colorUtilitiesParse(Blackhole bh) {
+        bh.consume(scenarios.colorUtilitiesParse());
+    }
 }

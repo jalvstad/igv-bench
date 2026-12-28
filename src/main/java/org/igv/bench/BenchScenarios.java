@@ -71,6 +71,11 @@ import org.igv.renderer.ColorStopScale;
 import org.igv.tdf.TdfTileBenchHelper;
 import org.igv.track.Range;
 import org.igv.variant.vcf.VCFVariant;
+import org.igv.feature.genome.SeqUtils;
+import org.igv.feature.tribble.DGVCodec;
+import org.igv.ui.color.ColorUtilities;
+import org.igv.util.index.Interval;
+import org.igv.util.index.IntervalTree;
 
 import java.awt.Color;
 import java.awt.Graphics2D;
@@ -174,6 +179,15 @@ public final class BenchScenarios {
     public final ReferenceFrame[] inViewFrames;
     public final ColorStopScale colorStopScale;
     public final double[] colorStopValues;
+
+    // Extended scenarios (v6)
+    public final List<String> dgvLines;
+    public final ResourceLocator wigFixedStepLocator;
+    public final IntervalTree intervalTree;
+    public final int[] itQueryStarts;
+    public final int[] itQueryEnds;
+    public final char[] dnaChars;
+    public final String[] colorStrings;
 
     private HttpServer localServer;
     private java.util.concurrent.ExecutorService localServerExecutor;
@@ -658,6 +672,7 @@ public final class BenchScenarios {
             f.setBounds(0, IMG_WIDTH);
             f.jumpTo(SyntheticDataGenerator.CHR, s, s + 10_000);
             this.inViewFrames[i] = f;
+            this.inViewTrack.load(f);
         }
 
         // 24. ColorStopScale lookup (6-stop log scale, 100k deterministic values)
@@ -673,6 +688,75 @@ public final class BenchScenarios {
         this.colorStopValues = new double[100_000];
         for (int i = 0; i < colorStopValues.length; i++) {
             this.colorStopValues[i] = Math.pow(10.0, -5.0 + csRng.nextDouble() * 5.2);
+        }
+
+        // ---- Extended v6 fixtures (independent deterministic seeds) ----
+        // 25. Synthetic DGV lines (10,000 rows)
+        SplittableRandom dgvRng = new SplittableRandom(SyntheticDataGenerator.SEED + 1700);
+        this.dgvLines = new ArrayList<>(10_000);
+        String[] varTypes = {"CNV", "DUP", "DEL", "INV"};
+        for (int i = 0; i < 10_000; i++) {
+            int s = 1_000 + dgvRng.nextInt(180_000);
+            int e = s + 500 + dgvRng.nextInt(5_000);
+            String name = (i % 4 == 0) ? "\"DGV_" + i + "\"" : "DGV_" + i;
+            String color = (i % 2 == 0) ? "0,0,255" : "255,0,0";
+            this.dgvLines.add("chr1\t" + s + "\t" + e + "\t" + name + "\t" + color
+                    + "\t" + varTypes[i & 3] + "\tStudy_" + (i % 10));
+        }
+
+        // 26. Deterministic local fixedStep wig file (50,000 lines)
+        Path wigFsPath = SyntheticDataGenerator.DATA_DIR.resolve("synth_v6_fixedstep.wig");
+        if (!Files.exists(wigFsPath)) {
+            Files.createDirectories(wigFsPath.getParent());
+            SplittableRandom wfsRng = new SplittableRandom(SyntheticDataGenerator.SEED + 1800);
+            StringBuilder fb = new StringBuilder(50_000 * 8);
+            fb.append("track type=wiggle_0 name=\"bench_fixed\"\n");
+            fb.append("fixedStep chrom=chr1 start=1 step=10 span=10\n");
+            for (int i = 0; i < 50_000; i++) {
+                fb.append(String.format(java.util.Locale.ROOT, "%.2f\n", wfsRng.nextDouble() * 100.0));
+            }
+            Files.writeString(wigFsPath, fb.toString(), StandardCharsets.UTF_8);
+        }
+        this.wigFixedStepLocator = new ResourceLocator(wigFsPath.toAbsolutePath().toString());
+
+        // 27. IntervalTree (10,000 intervals across 10 Mb, 10,000 queries)
+        SplittableRandom itRng = new SplittableRandom(SyntheticDataGenerator.SEED + 1900);
+        this.intervalTree = new IntervalTree();
+        for (int i = 0; i < 10_000; i++) {
+            int s = itRng.nextInt(10_000_000);
+            int e = s + 200 + itRng.nextInt(5_000);
+            this.intervalTree.insert(new Interval(s, e, i));
+        }
+        this.itQueryStarts = new int[10_000];
+        this.itQueryEnds = new int[10_000];
+        for (int i = 0; i < 10_000; i++) {
+            int s = itRng.nextInt(10_000_000);
+            this.itQueryStarts[i] = s;
+            this.itQueryEnds[i] = s + 1_000 + itRng.nextInt(10_000);
+        }
+
+        // 28. Deterministic 100 KB DNA char array for SeqUtils.complementChar
+        SplittableRandom rcRng = new SplittableRandom(SyntheticDataGenerator.SEED + 2000);
+        char[] dnaAlphabet = {'A', 'C', 'G', 'T', 'a', 'c', 'g', 't', 'N'};
+        this.dnaChars = new char[100_000];
+        for (int i = 0; i < dnaChars.length; i++) {
+            dnaChars[i] = dnaAlphabet[rcRng.nextInt(dnaAlphabet.length)];
+        }
+
+        // 29. Deterministic RGB/hex/quoted color strings (5,000 entries)
+        SplittableRandom colRng = new SplittableRandom(SyntheticDataGenerator.SEED + 2100);
+        this.colorStrings = new String[5_000];
+        for (int i = 0; i < colorStrings.length; i++) {
+            int r = colRng.nextInt(256);
+            int g = colRng.nextInt(256);
+            int b = colRng.nextInt(256);
+            if ((i % 3) == 0) {
+                colorStrings[i] = r + "," + g + "," + b;
+            } else if ((i % 3) == 1) {
+                colorStrings[i] = String.format(java.util.Locale.ROOT, "#%02x%02x%02x", r, g, b);
+            } else {
+                colorStrings[i] = "\"" + r + "," + g + "," + b + "\"";
+            }
         }
     }
 
@@ -1166,6 +1250,59 @@ public final class BenchScenarios {
         long rgbXor = 0;
         for (double v : colorStopValues) {
             rgbXor ^= colorStopScale.getColor(v).getRGB();
+        }
+        return rgbXor;
+    }
+
+    // ---- Extended v6 Scenarios ----
+
+    public List<Feature> parseDgv() {
+        DGVCodec codec = new DGVCodec(genome);
+        List<Feature> out = new ArrayList<>(dgvLines.size());
+        for (String line : dgvLines) {
+            Feature f = codec.decode(line);
+            if (f != null) {
+                out.add(f);
+            }
+        }
+        return out;
+    }
+
+    public long parseWigFixedStep() {
+        WiggleParser parser = new WiggleParser(wigFixedStepLocator, genome);
+        WiggleDataset ds = parser.parse();
+        String[] tracks = ds.getSampleNames();
+        long sum = tracks.length;
+        for (String t : tracks) {
+            float[] vals = ds.getData(t, SyntheticDataGenerator.CHR);
+            if (vals != null) {
+                sum += vals.length;
+            }
+        }
+        return sum;
+    }
+
+    public long intervalTreeQuery() {
+        long count = 0;
+        for (int i = 0; i < itQueryStarts.length; i++) {
+            List<Interval> hits = intervalTree.findOverlapping(itQueryStarts[i], itQueryEnds[i]);
+            count += hits.size();
+        }
+        return count;
+    }
+
+    public long reverseComplement() {
+        long checksum = 0;
+        for (int i = dnaChars.length - 1; i >= 0; i--) {
+            checksum = checksum * 31L + SeqUtils.complementChar(dnaChars[i]);
+        }
+        return checksum;
+    }
+
+    public long colorUtilitiesParse() {
+        long rgbXor = 0;
+        for (String s : colorStrings) {
+            rgbXor ^= ColorUtilities.stringToColorNoDefault(s).getRGB();
         }
         return rgbXor;
     }
