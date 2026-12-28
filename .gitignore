@@ -1,0 +1,16 @@
+.gradle/
+build/
+out/
+*.jfr
+*.png
+data/generated/
+*.bam
+*.bai
+*.fa
+*.fai
+*.gtf
+*.bed
+*.bedGraph
+.idea/
+*.iml
+.DS_Store
