@@ -16,6 +16,8 @@ Always read `../igv/AGENTS.md` before modifying IGV code and respect its constra
 - Keep `main` synced with `upstream/main`.
 - **One isolated branch per optimization** (branched off `base`, e.g., `opt/sam-cigar-elements`). Never bundle unrelated optimizations.
 - When preparing an upstream PR to `igvteam/igv:main`, cherry-pick only the optimization commit(s) onto a fresh branch off `upstream/main` so the `AGENTS.md` rename stays local to the fork.
+- **Upstream PR submission:** Agents in this project cannot create PRs directly on `igvteam/igv` (the scoped GitHub token only covers `jalvstad/igv` and `jalvstad/igv-bench`). Push the `pr/*` branch to `origin` (`jalvstad/igv`) and give the user a pre-filled GitHub PR link instead:
+  `https://github.com/igvteam/igv/compare/main...jalvstad:<branch>?expand=1&title=<url-encoded-title>&body=<url-encoded-body>`
 
 ## Core Loop (Discover → Patch → Gate → Measure → Decide)
 
