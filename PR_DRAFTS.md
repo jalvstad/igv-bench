@@ -106,7 +106,7 @@ In an isolated JMH benchmark on long reads (`samParseLongReads`), parsing drops 
 - **Branch:** `pr/compression-utils-lazy-single-alloc`
 - **Compare:** https://github.com/jalvstad/igv/compare/main...pr/compression-utils-lazy-single-alloc
 - **Suggested PR Title:** `Lazily init zlib and avoid extra decompress copy`
-- **Diff size:** `+25/-16` in `src/main/java/org/igv/util/CompressionUtils.java`
+- **Diff size:** `+37/-18` in `src/main/java/org/igv/util/CompressionUtils.java`
 
 #### Body
 
